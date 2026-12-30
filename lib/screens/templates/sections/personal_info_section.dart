@@ -7,6 +7,7 @@ import '../../../services/log_service.dart';
 import '../../../widgets/profile_picture_picker.dart';
 import '../../../constants/ui_constants.dart';
 import '../../../localization/app_localizations.dart';
+import '../../../utils/ui_utils.dart';
 
 /// Personal information management section
 class PersonalInfoSection extends StatelessWidget {
@@ -294,31 +295,13 @@ class PersonalInfoSection extends StatelessWidget {
       await provider.updatePersonalInfo(updatedInfo);
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle, color: Colors.white, size: 18),
-                const SizedBox(width: 8),
-                Text(newPath.isEmpty
+        UIUtils.showSuccess(context, newPath.isEmpty
                     ? context.tr('profile_picture_removed')
-                    : context.tr('profile_picture_updated')),
-              ],
-            ),
-            backgroundColor: Colors.green.shade600,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 2),
-          ),
-        );
+                    : context.tr('profile_picture_updated'));
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${context.tr('profile_picture_failed')}: $e'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        UIUtils.showError(context, '${context.tr('profile_picture_failed')}: $e');
       }
     }
   }
@@ -551,9 +534,7 @@ class _PersonalInfoEditDialogState extends State<_PersonalInfoEditDialog> {
 
   Future<void> _save() async {
     if (_nameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('name_is_required'))),
-      );
+      UIUtils.showWarning(context, context.tr('name_is_required'));
       return;
     }
 

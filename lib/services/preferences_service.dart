@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'storage_service.dart';
+import 'log_service.dart';
+import 'safe_file.dart';
 import '../constants/json_constants.dart';
 
 /// Service for managing user preferences stored in UserData folder
@@ -33,6 +35,7 @@ class PreferencesService {
     } catch (e) {
       // If file doesn't exist or is corrupted, start with empty preferences
       _preferences = {};
+      SafeFile.markUnreadable(File(await _getPreferencesPath()));
     }
 
     _isInitialized = true;
@@ -43,12 +46,12 @@ class PreferencesService {
     try {
       final filePath = await _getPreferencesPath();
       final file = File(filePath);
-      await file.writeAsString(
+      await SafeFile.writeString(
+        file,
         JsonConstants.prettyEncoder.convert(_preferences),
       );
     } catch (e) {
-      // Handle save errors silently or log them
-      print('Error saving preferences: $e');
+      logError('Error saving preferences', error: e, tag: 'Preferences');
     }
   }
 

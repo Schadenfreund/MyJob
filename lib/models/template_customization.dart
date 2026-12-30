@@ -109,12 +109,30 @@ enum MarginPreset {
 /// moving that section and its content to the next page. This helps
 /// control PDF layout in edge cases where content awkwardly splits.
 ///
-/// **GUI toggles available for:** Experience, Education, Languages
-/// **Code support only (no GUI):** Skills, Interests
-///
 /// Page breaks are applied in multi-page layouts (Modern, Traditional, Compact).
 /// They have no effect in Two-Column preset (single-page layout).
 class SectionPageBreaks {
+  /// Whether [section] (a name from [TemplateCustomization.cvSections])
+  /// starts on a new page.
+  bool isBefore(String section) => switch (section) {
+        'experience' => beforeExperience,
+        'education' => beforeEducation,
+        'languages' => beforeLanguages,
+        'skills' => beforeSkills,
+        'interests' => beforeInterests,
+        _ => false,
+      };
+
+  /// Copy with the page break before [section] switched on or off.
+  SectionPageBreaks toggled(String section) => switch (section) {
+        'experience' => copyWith(beforeExperience: !beforeExperience),
+        'education' => copyWith(beforeEducation: !beforeEducation),
+        'languages' => copyWith(beforeLanguages: !beforeLanguages),
+        'skills' => copyWith(beforeSkills: !beforeSkills),
+        'interests' => copyWith(beforeInterests: !beforeInterests),
+        _ => this,
+      };
+
   /// Force page break before Experience section
   final bool beforeExperience;
 
@@ -125,11 +143,9 @@ class SectionPageBreaks {
   final bool beforeLanguages;
 
   /// Force page break before Skills section
-  /// Note: No GUI toggle - for programmatic use only
   final bool beforeSkills;
 
   /// Force page break before Interests section
-  /// Note: No GUI toggle - for programmatic use only
   final bool beforeInterests;
 
   const SectionPageBreaks({
@@ -261,7 +277,8 @@ class TemplateCustomization {
   /// Predefined section order
   final SectionOrderPreset sectionOrderPreset;
 
-  /// Custom section order (overrides preset if provided)
+  /// Custom section order using the names in [cvSections]. Overrides the
+  /// layout's default order if set.
   final List<String>? sectionOrder;
 
   // -------------------------------------------------------------------------
@@ -423,7 +440,7 @@ class TemplateCustomization {
         (e) => e.name == json['sectionOrderPreset'],
         orElse: () => SectionOrderPreset.standard,
       ),
-      sectionOrder: null, // Skip custom order for now
+      sectionOrder: _parseSectionOrder(json['sectionOrder']),
       headerStyle: HeaderStyle.values.firstWhere(
         (e) => e.name == json['headerStyle'],
         orElse: () => HeaderStyle.modern,
@@ -511,6 +528,110 @@ class TemplateCustomization {
         experienceStyle: ExperienceStyle.cards,
         useTwoColumnLayout: true,
       );
+
+  // -------------------------------------------------------------------------
+  // SECTION ORDER
+  // -------------------------------------------------------------------------
+
+  /// All CV sections that can be reordered.
+  static const List<String> cvSections = [
+    'profile',
+    'skills',
+    'experience',
+    'education',
+    'languages',
+    'interests',
+  ];
+
+  /// Whether the current layout honours a custom section order. The sidebar
+  /// layouts place sections in fixed columns.
+  bool get supportsSectionOrder =>
+      !useTwoColumnLayout && layoutMode != CvLayoutMode.sidebar;
+
+  /// Section order the current layout uses unless the user changed it.
+  List<String> get defaultSectionOrder {
+    switch (layoutMode) {
+      case CvLayoutMode.modern:
+        return const [
+          'profile',
+          'skills',
+          'interests',
+          'languages',
+          'experience',
+          'education',
+        ];
+      case CvLayoutMode.compact:
+        return const [
+          'profile',
+          'skills',
+          'languages',
+          'interests',
+          'experience',
+          'education',
+        ];
+      case CvLayoutMode.sidebar:
+      case CvLayoutMode.traditional:
+        switch (sectionOrderPreset) {
+          case SectionOrderPreset.standard:
+          case SectionOrderPreset.skillsFirst:
+            return cvSections;
+          case SectionOrderPreset.educationFirst:
+            return const [
+              'profile',
+              'education',
+              'experience',
+              'skills',
+              'languages',
+              'interests',
+            ];
+          case SectionOrderPreset.experienceFirst:
+            return const [
+              'profile',
+              'experience',
+              'skills',
+              'education',
+              'languages',
+              'interests',
+            ];
+        }
+    }
+  }
+
+  /// The order in which CV sections are rendered. Always contains every
+  /// section exactly once.
+  List<String> get effectiveSectionOrder {
+    final custom = sectionOrder;
+    if (custom == null) return defaultSectionOrder;
+    return <String>{
+      ...custom.where(cvSections.contains),
+      ...defaultSectionOrder,
+    }.toList();
+  }
+
+  /// Move a section within the [visible] ones from [from] to [to] (its final
+  /// index). Sections that are not visible keep their position.
+  TemplateCustomization moveSection(Set<String> visible, int from, int to) {
+    final order = effectiveSectionOrder;
+    final shown = order.where(visible.contains).toList();
+    shown.insert(to, shown.removeAt(from));
+    final next = shown.iterator;
+    return copyWith(
+      sectionOrder: [
+        for (final section in order)
+          if (visible.contains(section))
+            (next..moveNext()).current
+          else
+            section,
+      ],
+    );
+  }
+
+  /// Reads a stored order. Returns null for missing or malformed values.
+  static List<String>? _parseSectionOrder(Object? value) {
+    if (value is! List) return null;
+    final order = value.whereType<String>().where(cvSections.contains);
+    return order.isEmpty ? null : order.toSet().toList();
+  }
 
   // -------------------------------------------------------------------------
   // HELPER METHODS
@@ -602,6 +723,7 @@ class TemplateCustomization {
     bool? showClosing,
     String? language,
     SectionPageBreaks? sectionPageBreaks,
+    bool resetSectionOrder = false,
   }) {
     return TemplateCustomization(
       spacingScale: spacingScale ?? this.spacingScale,
@@ -612,7 +734,8 @@ class TemplateCustomization {
       useTwoColumnLayout: useTwoColumnLayout ?? this.useTwoColumnLayout,
       sidebarWidthRatio: sidebarWidthRatio ?? this.sidebarWidthRatio,
       sectionOrderPreset: sectionOrderPreset ?? this.sectionOrderPreset,
-      sectionOrder: sectionOrder ?? this.sectionOrder,
+      sectionOrder:
+          resetSectionOrder ? null : sectionOrder ?? this.sectionOrder,
       headerStyle: headerStyle ?? this.headerStyle,
       experienceStyle: experienceStyle ?? this.experienceStyle,
       showDividers: showDividers ?? this.showDividers,
@@ -679,6 +802,23 @@ enum LayoutPreset {
         return TemplateCustomization.twoColumn();
     }
   }
+
+  /// Apply this preset's design to [current], keeping the settings that belong
+  /// to the document rather than to the design.
+  TemplateCustomization applyTo(TemplateCustomization current) =>
+      toCustomization().copyWith(
+        language: current.language,
+        sectionOrder: current.sectionOrder,
+        sectionPageBreaks: current.sectionPageBreaks,
+        uppercaseHeaders: current.uppercaseHeaders,
+        showProfilePhoto: current.showProfilePhoto,
+        profilePhotoShape: current.profilePhotoShape,
+        profilePhotoSize: current.profilePhotoSize,
+        showSubject: current.showSubject,
+        showRecipient: current.showRecipient,
+        showGreeting: current.showGreeting,
+        showClosing: current.showClosing,
+      );
 
   /// Locale key for this preset's display name.
   ///

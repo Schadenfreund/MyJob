@@ -95,13 +95,18 @@ class LogService {
     }
   }
 
-  Future<void> _writeToFile(String content) async {
-    try {
-      await _logFile?.writeAsString(content, mode: FileMode.append);
-    } catch (e) {
-      debugPrint('LogService: Failed to write: $e');
-    }
-  }
+  Future<void> _lastWrite = Future.value();
+
+  /// Append [content] after all earlier writes: simultaneous appends would
+  /// overwrite each other.
+  Future<void> _writeToFile(String content) =>
+      _lastWrite = _lastWrite.then((_) async {
+        try {
+          await _logFile?.writeAsString(content, mode: FileMode.append);
+        } catch (e) {
+          debugPrint('LogService: Failed to write: $e');
+        }
+      });
 
   /// Get the log file path for display to user
   Future<String?> getLogFilePath() async {

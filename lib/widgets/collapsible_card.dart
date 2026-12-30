@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../services/preferences_service.dart';
 import 'app_card.dart';
+import 'expand_indicator.dart';
 
 /// Status indicator for collapsible cards
 enum CollapsibleCardStatus {
@@ -41,11 +42,8 @@ class CollapsibleCard extends StatefulWidget {
   State<CollapsibleCard> createState() => _CollapsibleCardState();
 }
 
-class _CollapsibleCardState extends State<CollapsibleCard>
-    with SingleTickerProviderStateMixin {
+class _CollapsibleCardState extends State<CollapsibleCard> {
   late bool _isExpanded;
-  late AnimationController _animationController;
-  late Animation<double> _rotationAnimation;
   final _prefs = PreferencesService.instance;
 
   @override
@@ -55,18 +53,6 @@ class _CollapsibleCardState extends State<CollapsibleCard>
     _isExpanded = !widget.initiallyCollapsed;
     // Then load saved state asynchronously
     _loadSavedState();
-
-    _animationController = AnimationController(
-      duration: AppDurations.medium,
-      vsync: this,
-    );
-    _rotationAnimation = Tween<double>(begin: 0, end: 0.5).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
-    );
-    // Set initial animation state
-    if (_isExpanded) {
-      _animationController.value = 1.0;
-    }
   }
 
   /// Load expansion state from preferences
@@ -81,29 +67,13 @@ class _CollapsibleCardState extends State<CollapsibleCard>
     if (mounted && savedState != _isExpanded) {
       setState(() {
         _isExpanded = savedState;
-        if (_isExpanded) {
-          _animationController.value = 1.0;
-        } else {
-          _animationController.value = 0.0;
-        }
       });
     }
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
   }
 
   void _toggleExpanded() async {
     setState(() {
       _isExpanded = !_isExpanded;
-      if (_isExpanded) {
-        _animationController.forward();
-      } else {
-        _animationController.reverse();
-      }
       widget.onExpandedChanged?.call(_isExpanded);
     });
 
@@ -167,15 +137,7 @@ class _CollapsibleCardState extends State<CollapsibleCard>
                         ],
                       ),
                     ),
-                    RotationTransition(
-                      turns: _rotationAnimation,
-                      child: Icon(
-                        Icons.keyboard_arrow_down,
-                        color:
-                            theme.textTheme.bodySmall?.color?.withOpacity(0.6),
-                        size: 20,
-                      ),
-                    ),
+                    ExpandIndicator(isExpanded: _isExpanded),
                   ],
                 ),
               ),

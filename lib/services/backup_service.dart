@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import '../utils/archive_utils.dart';
 import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -8,6 +9,7 @@ import '../models/backup_manifest.dart';
 import '../constants/app_constants.dart';
 import 'backup_validator.dart';
 import 'log_service.dart';
+import 'safe_file.dart';
 import '../exceptions/backup_exceptions.dart';
 
 /// Service for creating zips of UserData for backups
@@ -16,7 +18,36 @@ class BackupService {
   static final BackupService instance = BackupService._();
 
   /// Internal folders that are never included in backup zips
-  static const _excludedFolders = {'.backup_safety', '.restore_temp'};
+  static const _excludedFolders = {
+    '.backup_safety',
+    '.restore_temp',
+    restoreStateFile,
+  };
+
+  /// Exists while a restore swaps files. Contains [_stateReplacing] while the
+  /// originals (.old_*) are still needed and [_stateCommitted] once the
+  /// restored data is complete.
+  @visibleForTesting
+  static const restoreStateFile = '.restore_state';
+  static const _stateReplacing = 'replacing';
+  static const _stateCommitted = 'committed';
+
+  /// Whether [relativePath] (inside UserData) is working data of the app that
+  /// does not belong in a backup.
+  static bool isInternalPath(String relativePath) {
+    final top = p.split(relativePath).first;
+    return _excludedFolders.contains(top) || relativePath.endsWith('.tmp');
+  }
+
+  Future<void> _lastOperation = Future.value();
+
+  /// Run backups and restores one after another: a restore renames folders,
+  /// which fails while a backup is reading them.
+  Future<T> _exclusive<T>(Future<T> Function() operation) {
+    final result = _lastOperation.then((_) => operation());
+    _lastOperation = result.then((_) {}, onError: (Object _) {});
+    return result;
+  }
 
   /// Whitelist of known UserData directories to restore
   static const _knownDirs = [
@@ -29,6 +60,17 @@ class BackupService {
     'cover_letters', // legacy
   ];
 
+  /// Directories that earlier versions backed up but did not restore. They are
+  /// only replaced when the backup contains them, so restoring an old backup
+  /// never removes existing templates or pictures.
+  static const _optionalDirs = [
+    'cv_templates',
+    'cover_letter_templates',
+    'cv_instances',
+    'cover_letter_instances',
+    'profile_pictures',
+  ];
+
   /// Whitelist of known UserData files to restore
   static const _knownFiles = [
     'settings.json',
@@ -39,7 +81,15 @@ class BackupService {
 
   /// Create a zip backup of the entire UserData folder at the specified destination path.
   /// Destination must be outside UserData to prevent recursion.
-  Future<File?> createBackup(String destinationDir) async {
+  ///
+  /// The file name is [prefix] plus the current date and time.
+  Future<File?> createBackup(
+    String destinationDir, {
+    String prefix = 'MyJob_Backup_',
+  }) =>
+      _exclusive(() => _createUserBackup(destinationDir, prefix));
+
+  Future<File?> _createUserBackup(String destinationDir, String prefix) async {
     try {
       final userDataPath = await StorageService.instance.getUserDataPath();
       final userDataDir = Directory(userDataPath);
@@ -53,7 +103,8 @@ class BackupService {
       final absoluteDestDir = Directory(destinationDir).absolute.path;
       final absoluteUserDataPath = userDataDir.absolute.path;
 
-      if (absoluteDestDir.startsWith(absoluteUserDataPath)) {
+      if (p.equals(absoluteDestDir, absoluteUserDataPath) ||
+          p.isWithin(absoluteUserDataPath, absoluteDestDir)) {
         throw Exception(
             'Cannot backup to a folder inside UserData. Please select a location outside the application folder.');
       }
@@ -63,7 +114,8 @@ class BackupService {
         destDir.createSync(recursive: true);
       }
 
-      return await _createBackupZip(absoluteUserDataPath, destinationDir);
+      return await _createBackupZip(absoluteUserDataPath, destinationDir,
+          prefix: prefix);
     } catch (e) {
       logError('Error creating backup', error: e, tag: 'Backup');
       rethrow;
@@ -71,7 +123,10 @@ class BackupService {
   }
 
   /// Restore UserData from a zip backup with atomic operations and safety backup
-  Future<bool> restoreBackup(String zipPath) async {
+  Future<bool> restoreBackup(String zipPath) =>
+      _exclusive(() => _restoreBackup(zipPath));
+
+  Future<bool> _restoreBackup(String zipPath) async {
     String? tempDir;
     try {
       final userDataPath = await StorageService.instance.getUserDataPath();
@@ -126,8 +181,16 @@ class BackupService {
       logWarning('Attempting rollback...', tag: 'Backup');
 
       try {
-        await _rollback();
-        logInfo('Rollback successful - original data restored', tag: 'Backup');
+        final userDataPath = await StorageService.instance.getUserDataPath();
+        final state = _stateFile(userDataPath);
+        // Without this state nothing was replaced, or everything was
+        if (state.existsSync() &&
+            state.readAsStringSync() == _stateReplacing) {
+          await _putBackOriginals(userDataPath);
+          await state.delete();
+          logInfo('Rollback successful - original data restored',
+              tag: 'Backup');
+        }
       } catch (rollbackError) {
         logError('CRITICAL: Rollback failed. Check .backup_safety/ for manual recovery', error: rollbackError, tag: 'Backup');
       }
@@ -168,10 +231,11 @@ class BackupService {
   /// Internal: create a timestamped backup zip from [sourcePath] into [destinationDir].
   /// Does NOT validate that dest is outside source — callers are responsible.
   Future<File?> _createBackupZip(
-      String sourcePath, String destinationDir) async {
+      String sourcePath, String destinationDir,
+      {String prefix = 'MyJob_Backup_'}) async {
     final timestamp =
         DateTime.now().toIso8601String().replaceAll(':', '-').split('.')[0];
-    final backupFileName = 'MyJob_Backup_$timestamp.zip';
+    final backupFileName = '$prefix$timestamp.zip';
     final backupPath = p.join(destinationDir, backupFileName);
 
     logInfo('Creating zip: $sourcePath -> $backupPath', tag: 'Backup');
@@ -213,9 +277,26 @@ class BackupService {
   /// Phase 3 — delete .old_ entries (commit; only reached if phase 2 succeeded)
   Future<void> _atomicReplace(String tempDir) async {
     final userDataPath = await StorageService.instance.getUserDataPath();
+    final dirs = [
+      ..._knownDirs,
+      ..._optionalDirs
+          .where((name) => Directory(p.join(tempDir, name)).existsSync()),
+    ];
+
+    final hasContent = dirs
+            .any((name) => Directory(p.join(tempDir, name)).existsSync()) ||
+        _knownFiles.any((name) => File(p.join(tempDir, name)).existsSync());
+    if (!hasContent) {
+      throw BackupException('The backup contains no data to restore');
+    }
+
+    // Leftovers of an earlier restore must not be mistaken for the originals
+    await _deleteOriginals(userDataPath);
+    final state = _stateFile(userDataPath)
+      ..writeAsStringSync(_stateReplacing, flush: true);
 
     // Phase 1: rename existing entries to .old_
-    for (final dirName in _knownDirs) {
+    for (final dirName in dirs) {
       final existing = Directory(p.join(userDataPath, dirName));
       if (existing.existsSync()) {
         final oldPath = p.join(userDataPath, '.old_$dirName');
@@ -237,7 +318,7 @@ class BackupService {
     }
 
     // Phase 2: move whitelisted entries from temp to UserData
-    for (final dirName in _knownDirs) {
+    for (final dirName in dirs) {
       final src = Directory(p.join(tempDir, dirName));
       if (src.existsSync()) {
         await src.rename(p.join(userDataPath, dirName));
@@ -252,43 +333,102 @@ class BackupService {
       }
     }
 
-    // Phase 3: delete .old_ entries (commit point)
-    for (final dirName in _knownDirs) {
-      final oldDir = Directory(p.join(userDataPath, '.old_$dirName'));
-      if (oldDir.existsSync()) {
-        await oldDir.delete(recursive: true);
-        logDebug('Deleted .old_$dirName', tag: 'Backup');
-      }
-    }
-    for (final fileName in _knownFiles) {
-      final oldFile = File(p.join(userDataPath, '.old_$fileName'));
-      if (oldFile.existsSync()) {
-        await oldFile.delete();
-        logDebug('Deleted .old_$fileName', tag: 'Backup');
-      }
+    // Phase 3: commit, then delete .old_ entries
+    state.writeAsStringSync(_stateCommitted, flush: true);
+    try {
+      await _deleteOriginals(userDataPath);
+      await state.delete();
+    } catch (e) {
+      // The restored data is complete; the next start cleans up the rest
+      logWarning('Could not remove replaced data yet: $e', tag: 'Backup');
     }
   }
 
-  /// Rollback failed restore by moving .old_ entries back to their original names
-  Future<void> _rollback() async {
-    final userDataPath = await StorageService.instance.getUserDataPath();
+  static File _stateFile(String userDataPath) =>
+      File(p.join(userDataPath, restoreStateFile));
 
-    for (final dirName in _knownDirs) {
-      final oldDir = Directory(p.join(userDataPath, '.old_$dirName'));
-      if (oldDir.existsSync()) {
-        final dest = Directory(p.join(userDataPath, dirName));
-        if (dest.existsSync()) await dest.delete(recursive: true);
-        await oldDir.rename(dest.path);
-        logInfo('Restored .old_$dirName -> $dirName', tag: 'Backup');
+  /// Delete all .old_ entries.
+  Future<void> _deleteOriginals(String userDataPath) async {
+    for (final name in [..._knownDirs, ..._optionalDirs, ..._knownFiles]) {
+      final path = p.join(userDataPath, '.old_$name');
+      if (FileSystemEntity.typeSync(path) == FileSystemEntityType.notFound) {
+        continue;
       }
+      await (_knownFiles.contains(name) ? File(path) : Directory(path))
+          .delete(recursive: true);
     }
-    for (final fileName in _knownFiles) {
-      final oldFile = File(p.join(userDataPath, '.old_$fileName'));
-      if (oldFile.existsSync()) {
-        final dest = File(p.join(userDataPath, fileName));
-        if (dest.existsSync()) await dest.delete();
-        await oldFile.rename(dest.path);
-        logInfo('Restored .old_$fileName -> $fileName', tag: 'Backup');
+  }
+
+  /// Move .old_ entries back to their original names.
+  ///
+  /// With [onlyIfMissing], existing data is never replaced (folders without
+  /// any files count as missing, because the app recreates them at startup).
+  Future<void> _putBackOriginals(String userDataPath,
+      {bool onlyIfMissing = false}) async {
+    for (final name in [..._knownDirs, ..._optionalDirs]) {
+      final original = Directory(p.join(userDataPath, '.old_$name'));
+      if (!original.existsSync()) continue;
+      final dest = Directory(p.join(userDataPath, name));
+      if (dest.existsSync()) {
+        if (onlyIfMissing &&
+            dest.listSync(recursive: true).any((e) => e is File)) {
+          continue;
+        }
+        await dest.delete(recursive: true);
+      }
+      await original.rename(dest.path);
+      logInfo('Restored .old_$name -> $name', tag: 'Backup');
+    }
+    for (final name in _knownFiles) {
+      final original = File(p.join(userDataPath, '.old_$name'));
+      if (!original.existsSync()) continue;
+      final dest = File(p.join(userDataPath, name));
+      if (dest.existsSync()) {
+        if (onlyIfMissing) continue;
+        await dest.delete();
+      }
+      await original.rename(dest.path);
+      logInfo('Restored .old_$name -> $name', tag: 'Backup');
+    }
+  }
+
+  /// Finish or undo a restore that was interrupted, for example by a crash.
+  /// Call at startup, before anything else reads UserData.
+  Future<void> recoverInterruptedRestore() async {
+    final userDataPath = await StorageService.instance.getUserDataPath();
+    final state = _stateFile(userDataPath);
+    try {
+      if (state.existsSync()) {
+        final committed = state.readAsStringSync() == _stateCommitted;
+        logWarning(
+            'Restore was interrupted, '
+            '${committed ? 'finishing it' : 'bringing back the original data'}',
+            tag: 'Backup');
+        if (committed) {
+          await _deleteOriginals(userDataPath);
+        } else {
+          await _putBackOriginals(userDataPath);
+        }
+        await state.delete();
+      } else {
+        // Earlier versions kept no state, so only fill in what is missing
+        await _putBackOriginals(userDataPath, onlyIfMissing: true);
+      }
+
+      final temp = Directory(p.join(userDataPath, '.restore_temp'));
+      if (temp.existsSync()) await temp.delete(recursive: true);
+    } catch (e, stackTrace) {
+      logError('Could not recover from an interrupted restore',
+          error: e, stackTrace: stackTrace, tag: 'Backup');
+      // The user may enter new data now. Without the state file the next start
+      // only fills in missing data instead of replacing anything.
+      try {
+        if (state.existsSync() &&
+            state.readAsStringSync() == _stateReplacing) {
+          await state.delete();
+        }
+      } catch (e) {
+        logError('Could not clear the restore state', error: e, tag: 'Backup');
       }
     }
   }
@@ -446,7 +586,7 @@ class BackupService {
       var patched = original.replaceAll(oldJson, newJson);
       if (oldFwd != oldJson) patched = patched.replaceAll(oldFwd, newFwd);
       if (patched == original) return false;
-      await file.writeAsString(patched);
+      await SafeFile.writeString(file, patched);
       logDebug('Patched paths in: ${p.basename(file.path)}', tag: 'Restore');
       return true;
     } catch (e) {
@@ -485,8 +625,7 @@ class BackupService {
             final normalizedPath = relativePath.replaceAll('\\', '/');
 
             // Skip internal app folders (safety backups, restore temp)
-            final topFolder = normalizedPath.split('/').first;
-            if (_excludedFolders.contains(topFolder)) continue;
+            if (isInternalPath(relativePath)) continue;
 
             final fileBytes = entity.readAsBytesSync();
 
@@ -511,8 +650,10 @@ class BackupService {
                 ArchiveFile(normalizedPath, fileBytes.length, fileBytes));
             fileCount++;
           } catch (e) {
+            // Never report an incomplete backup as a success.
             debugPrint(
                 '[Backup Isolate] Error reading file ${entity.path}: $e');
+            return null;
           }
         }
       }
@@ -538,7 +679,18 @@ class BackupService {
       final encodedBytes = ZipEncoder().encode(archive);
       debugPrint(
           '[Backup Isolate] Writing ${encodedBytes.length} bytes to $destPath');
-      File(destPath).writeAsBytesSync(encodedBytes);
+
+      // Check that the archive can be read back before anyone relies on it
+      final check = ZipDecoder().decodeBytes(encodedBytes, verify: true);
+      if (check.length != archive.length) {
+        debugPrint('[Backup Isolate] ERROR: Archive verification failed');
+        return null;
+      }
+
+      // An interrupted write must not leave a broken .zip behind
+      final partial = File('$destPath.part');
+      partial.writeAsBytesSync(encodedBytes, flush: true);
+      partial.renameSync(destPath);
 
       debugPrint('[Backup Isolate] Done.');
       return destPath;
@@ -564,15 +716,12 @@ class BackupService {
       for (final file in archive) {
         final filename = file.name;
 
-        // Path traversal guard — skip entries that escape destPath
-        if (filename.contains('..') || filename.startsWith('/') || filename.startsWith('\\')) {
-          debugPrint('[Restore Isolate] Skipping suspicious entry: $filename');
-          continue;
-        }
-        final resolvedPath = p.normalize(p.join(destPath, filename));
-        if (!resolvedPath.startsWith(destPath)) {
-          debugPrint('[Restore Isolate] Skipping path traversal: $filename');
-          continue;
+        // An entry outside destPath stops everything: a partial restore must
+        // not replace existing data
+        final resolvedPath = safeExtractionPath(destPath, filename);
+        if (resolvedPath == null) {
+          debugPrint('[Restore Isolate] Rejected entry: $filename');
+          return false;
         }
 
         if (file.isFile) {

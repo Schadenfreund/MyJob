@@ -4,6 +4,7 @@ import '../../../constants/ui_constants.dart';
 import '../../../localization/app_localizations.dart';
 import '../../../models/user_data/language.dart';
 import '../../../providers/user_data_provider.dart';
+import '../../../utils/ui_utils.dart';
 
 /// Languages management section
 class LanguagesSection extends StatelessWidget {
@@ -288,9 +289,9 @@ class LanguagesSection extends StatelessWidget {
                       .deleteLanguage(existingLang.id);
                   if (dialogContext.mounted) Navigator.pop(dialogContext);
                 },
-                icon: const Icon(Icons.delete, color: Colors.red),
+                icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
                 label:
-                    Text(context.tr('delete'), style: const TextStyle(color: Colors.red)),
+                    Text(context.tr('delete'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ),
             const Spacer(),
             TextButton(
@@ -300,9 +301,7 @@ class LanguagesSection extends StatelessWidget {
             ElevatedButton(
               onPressed: () async {
                 if (nameController.text.trim().isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(context.tr('please_enter_language'))),
-                  );
+                  UIUtils.showWarning(context, context.tr('please_enter_language'));
                   return;
                 }
 

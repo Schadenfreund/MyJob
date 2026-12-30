@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/master_profile.dart';
 import '../localization/app_localizations.dart';
+import '../utils/ui_utils.dart';
 
 /// Dialog for adding or editing education entries
 class EducationEditDialog extends StatefulWidget {
@@ -57,21 +58,14 @@ class _EducationEditDialogState extends State<EducationEditDialog> {
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     if (_startDate == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('please_select_start_date'))),
-      );
+      UIUtils.showWarning(context, context.tr('please_select_start_date'));
       return;
     }
 
     // Validate end date is not before start date
     if (!_isCurrentlyStudying && _endDate != null) {
       if (_endDate!.isBefore(_startDate!)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.tr('end_date_before_start')),
-            backgroundColor: Colors.red,
-          ),
-        );
+        UIUtils.showError(context, context.tr('end_date_before_start'));
         return;
       }
     }

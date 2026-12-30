@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'log_service.dart';
+import 'safe_file.dart';
 import 'package:path/path.dart' as p;
 import '../models/job_application.dart';
 import '../models/cv_data.dart';
@@ -27,6 +29,10 @@ class StorageService {
   static final StorageService instance = StorageService._();
 
   String? _userDataPath;
+
+  /// Redirect all storage to [path], which must exist.
+  @visibleForTesting
+  set userDataPathForTesting(String path) => _userDataPath = path;
 
   // ── Domain Repositories ────────────────────────────────────────────
 
@@ -166,7 +172,8 @@ class StorageService {
         'style': style.toJson(),
         'customization': customization.toJson(),
       };
-      await file.writeAsString(
+      await SafeFile.writeString(
+        file,
         JsonConstants.prettyEncoder.convert(settings),
       );
     } catch (e) {
@@ -220,7 +227,8 @@ class StorageService {
       final file = File(p.join(userDataPath, 'cvs', '${cv.id}.json'));
 
       final updatedCv = cv.copyWith(lastModified: DateTime.now());
-      await file.writeAsString(
+      await SafeFile.writeString(
+        file,
         JsonConstants.prettyEncoder.convert(updatedCv.toJson()),
       );
 
@@ -307,7 +315,8 @@ class StorageService {
           File(p.join(userDataPath, 'cover_letters', '${letter.id}.json'));
 
       final updatedLetter = letter.copyWith(lastModified: DateTime.now());
-      await file.writeAsString(
+      await SafeFile.writeString(
+        file,
         JsonConstants.prettyEncoder.convert(updatedLetter.toJson()),
       );
 

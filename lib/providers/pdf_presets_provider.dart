@@ -7,6 +7,7 @@ import '../models/pdf_document_type.dart';
 import '../models/pdf_preset.dart';
 import '../services/storage_service.dart';
 import '../services/log_service.dart';
+import '../services/safe_file.dart';
 import '../constants/json_constants.dart';
 
 class PdfPresetsProvider extends ChangeNotifier {
@@ -92,7 +93,8 @@ class PdfPresetsProvider extends ChangeNotifier {
     );
 
     final file = File(p.join(presetsPath, '$id.json'));
-    await file.writeAsString(
+    await SafeFile.writeString(
+      file,
       JsonConstants.prettyEncoder.convert(preset.toJson()),
     );
 
@@ -104,7 +106,8 @@ class PdfPresetsProvider extends ChangeNotifier {
   Future<void> updatePreset(PdfPreset updatedPreset) async {
     final presetsPath = await _getPresetsPath();
     final file = File(p.join(presetsPath, '${updatedPreset.id}.json'));
-    await file.writeAsString(
+    await SafeFile.writeString(
+      file,
       JsonConstants.prettyEncoder.convert(updatedPreset.toJson()),
     );
 

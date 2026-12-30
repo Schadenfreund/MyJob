@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:archive/archive_io.dart';
+import '../utils/archive_utils.dart';
 import '../models/backup_manifest.dart';
 import 'log_service.dart';
 
@@ -147,7 +148,7 @@ class BackupValidator {
   BackupValidationResult _checkSecurityIssues(Archive archive) {
     for (final file in archive) {
       // Check for path traversal attempts
-      if (file.name.contains('..') || file.name.startsWith('/')) {
+      if (safeExtractionPath('UserData', file.name) == null) {
         return BackupValidationResult(
           isValid: false,
           errorMessage:

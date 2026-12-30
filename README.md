@@ -28,8 +28,8 @@ A portable Windows desktop app for managing job applications, generating profess
 - **Cover Letter Placeholders** — Insert ==COMPANY==, ==POSITION==,
   ==CONTACT_FIRST_NAME==, ==CONTACT_LAST_NAME==, and more via chips;
   auto-filled on application creation
-- **Backup & Restore** — Create and restore ZIP backups of all your data,
-  including automatic safety backups on every restore
+- **Backup & Restore** — Create and restore ZIP backups of all your data, by hand
+  or automatically, including safety backups on every restore
 - **Auto-Update** — Check for and install updates directly from the app
 - **Dark / Light Mode** — Five accent color themes to choose from
 
@@ -190,6 +190,10 @@ The entire folder is portable — move or copy it to transfer your data to anoth
 2. Select a backup destination folder
 3. Click **Create Backup ZIP**
 
+To have this done for you, turn on **Automatic backup** in the same place. While
+MyJob is running it saves a dated ZIP daily or weekly whenever your data changed,
+and keeps the number of versions you choose.
+
 The backup contains everything: profiles, applications, notes, custom languages, PDF presets, and settings.
 
 ### Restoring from Backup
@@ -253,5 +257,5 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 ---
 
-**Version**: 1.2.5
+**Version**: 1.3.0
 **Author**: Ivan Buric

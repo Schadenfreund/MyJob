@@ -10,7 +10,7 @@ import '../../dialogs/unified_import_dialog.dart';
 import '../../dialogs/master_profile_pdf_dialog.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_card.dart';
-import '../../widgets/profile_section_card.dart';
+import '../../widgets/section_card.dart';
 import '../../widgets/profile_long_text_editor.dart';
 import '../../utils/ui_utils.dart';
 import '../../utils/dialog_utils.dart';
@@ -595,7 +595,7 @@ class _ProfileSections extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Personal Info Section - Wrapped (has Add button in inner widget)
-        ProfileSectionCard(
+        SectionCard(
           cardId: 'personal_info',
           title: context.tr('personal_info'),
           icon: Icons.person_outline,
@@ -690,7 +690,7 @@ class _ProfileSections extends StatelessWidget {
         const SizedBox(height: 16),
 
         // Work Experience Section - Wrapped
-        ProfileSectionCard(
+        SectionCard(
           cardId: 'work_experience',
           title: context.tr('work_experience'),
           icon: Icons.work_outline,
@@ -758,7 +758,7 @@ class _ProfileSections extends StatelessWidget {
         const SizedBox(height: 16),
 
         // Skills Section - Wrapped
-        ProfileSectionCard(
+        SectionCard(
           cardId: 'skills',
           title: context.tr('skills'),
           icon: Icons.psychology_outlined,
@@ -819,7 +819,7 @@ class _ProfileSections extends StatelessWidget {
         const SizedBox(height: 16),
 
         // Languages Section - Wrapped
-        ProfileSectionCard(
+        SectionCard(
           cardId: 'languages',
           title: context.tr('languages_section'),
           icon: Icons.language,
@@ -880,7 +880,7 @@ class _ProfileSections extends StatelessWidget {
         const SizedBox(height: 16),
 
         // Interests Section
-        ProfileSectionCard(
+        SectionCard(
           cardId: 'interests',
           title: context.tr('interests'),
           icon: Icons.interests_outlined,
@@ -925,7 +925,7 @@ class _ProfileSections extends StatelessWidget {
         const SizedBox(height: 16),
 
         // Education Section
-        ProfileSectionCard(
+        SectionCard(
           cardId: 'education',
           title: context.tr('education'),
           icon: Icons.school_outlined,
@@ -1017,7 +1017,7 @@ class _ProfileSections extends StatelessWidget {
     final profileSummary = userDataProvider.profileSummary;
     final theme = Theme.of(context);
 
-    return ProfileSectionCard(
+    return SectionCard(
       cardId: 'profile_summary',
       title: context.tr('profile_summary'),
       icon: Icons.description_outlined,
@@ -1052,7 +1052,7 @@ class _ProfileSections extends StatelessWidget {
     final paragraphCount =
         coverLetterBody.split('\n\n').where((p) => p.trim().isNotEmpty).length;
 
-    return ProfileSectionCard(
+    return SectionCard(
       cardId: 'default_cover_letter',
       title: context.tr('default_cover_letter'),
       icon: Icons.article_outlined,

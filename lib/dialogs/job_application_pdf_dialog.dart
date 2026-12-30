@@ -175,6 +175,7 @@ class _JobApplicationPdfDialogState
       hasLanguages: cvData.languages.isNotEmpty,
       hasSkills: cvData.skills.isNotEmpty,
       hasInterests: cvData.interests.isNotEmpty,
+      hasProfile: cvData.professionalSummary.isNotEmpty,
     );
   }
 
@@ -337,23 +338,12 @@ class _JobApplicationPdfDialogState
 
   @override
   String getDocumentName() {
-    // Sanitize filename by removing/replacing invalid characters
-    // Windows invalid chars: < > : " / \ | ? *
-    // Also remove control characters and trim whitespace
-    final company = _sanitizeFilename(widget.application.company);
-    final position = _sanitizeFilename(widget.application.position);
-    final type = widget.isCV ? 'CV' : 'CoverLetter';
-
-    // Ensure we have valid names (fallback to generic if sanitization results in empty string)
-    final safeName = company.isEmpty || position.isEmpty
-        ? 'Application_$type'
-        : '${company}_${position}_$type';
-
-    return safeName;
+    return FileConfig.applicationDocumentName(
+      company: widget.application.company,
+      position: widget.application.position,
+      type: widget.isCV ? 'CV' : 'CoverLetter',
+    );
   }
-
-  String _sanitizeFilename(String input) =>
-      FileConfig.sanitizeFilename(input, useUnderscores: true);
 
   @override
   Future<Uint8List> generatePdfBytes() async {

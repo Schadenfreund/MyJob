@@ -6,6 +6,7 @@ import 'sections/work_experience_section.dart';
 import 'sections/languages_section.dart';
 import 'sections/templates_section.dart';
 import 'dialogs/cv_export_dialog.dart';
+import '../../utils/ui_utils.dart';
 
 /// Redesigned Templates screen with card-based sections
 class TemplatesScreen extends StatelessWidget {
@@ -272,9 +273,7 @@ class _ExportPdfDialogState extends State<_ExportPdfDialog> {
 
   void _showCoverLetterDialog(BuildContext context) {
     // TODO: Implement cover letter export dialog
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.tr('cl_export_coming_soon'))),
-    );
+    UIUtils.showInfo(context, context.tr('cl_export_coming_soon'));
   }
 }
 
@@ -331,9 +330,7 @@ class _ImportDataButton extends StatelessWidget {
             onPressed: () {
               // TODO: Implement file picker for YAML import
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(context.tr('file_picker_coming_soon'))),
-              );
+              UIUtils.showInfo(context, context.tr('file_picker_coming_soon'));
             },
             child: Text(context.tr('select_file')),
           ),

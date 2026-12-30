@@ -17,6 +17,7 @@ import '../widgets/pdf_editor/pdf_editor_sidebar.dart';
 import '../widgets/pdf_editor/pdf_editor_toolbar.dart';
 import '../widgets/pdf_editor/template_edit_panel.dart';
 import '../widgets/pdf_editor/enhanced_pdf_viewer.dart';
+import '../utils/ui_utils.dart';
 
 /// Base class for PDF preview/editor dialogs with enhanced functionality
 ///
@@ -567,13 +568,7 @@ abstract class BaseTemplatePdfPreviewDialogState<
   @protected
   void showSuccess(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.green.shade600,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    UIUtils.showSuccess(context, message);
   }
 
   @protected

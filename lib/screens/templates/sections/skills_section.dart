@@ -253,9 +253,9 @@ class SkillsSection extends StatelessWidget {
                       .deleteSkill(existingSkill.id);
                   if (dialogContext.mounted) Navigator.pop(dialogContext);
                 },
-                icon: const Icon(Icons.delete, color: Colors.red),
+                icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
                 label:
-                    Text(context.tr('delete'), style: const TextStyle(color: Colors.red)),
+                    Text(context.tr('delete'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ),
             const Spacer(),
             TextButton(
@@ -265,9 +265,7 @@ class SkillsSection extends StatelessWidget {
             ElevatedButton(
               onPressed: () async {
                 if (nameController.text.trim().isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(context.tr('please_enter_skill'))),
-                  );
+                  UIUtils.showWarning(context, context.tr('please_enter_skill'));
                   return;
                 }
 

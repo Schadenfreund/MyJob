@@ -17,7 +17,7 @@ class UnifiedYamlImportService {
   Future<UnifiedImportResult> importYamlFile(File file) async {
     try {
       final content = await file.readAsString();
-      return importYamlString(content, filePath: file.path);
+      return await importYamlString(content, filePath: file.path);
     } catch (e) {
       return UnifiedImportResult.error('Failed to read file: $e');
     }

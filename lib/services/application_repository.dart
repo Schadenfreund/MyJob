@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'log_service.dart';
+import 'safe_file.dart';
 import 'storage_service.dart';
+import '../constants/app_constants.dart';
 import '../constants/json_constants.dart';
 import '../models/job_application.dart';
 import '../models/job_cv_data.dart';
@@ -76,7 +78,10 @@ class ApplicationRepository {
       final json = updatedApp.toJson();
       json['folderPath'] =
           _storageService.toRelativePath(json['folderPath'] as String?, userDataPath);
-      await file.writeAsString(JsonConstants.prettyEncoder.convert(json));
+      await SafeFile.writeString(
+        file,
+        JsonConstants.prettyEncoder.convert(json),
+      );
 
       logInfo('Application saved: ${application.id}', tag: 'AppRepo');
     } catch (e) {
@@ -138,13 +143,12 @@ class ApplicationRepository {
     final date = (application.applicationDate ?? DateTime.now())
         .toIso8601String()
         .split('T')[0];
-    final sanitizedCompany =
-        application.company.replaceAll(RegExp(r'[^\w\s-]'), '');
-    final sanitizedPosition =
-        application.position.replaceAll(RegExp(r'[^\w\s-]'), '');
-
-    final folderName =
-        '${date}_${sanitizedCompany}_${sanitizedPosition}_${application.id.substring(0, 8)}';
+    final folderName = FileConfig.applicationFolderName(
+      date: date,
+      company: application.company,
+      position: application.position,
+      id: application.id,
+    );
     final folderPath = p.join(userDataPath, 'applications', folderName);
 
     final dir = Directory(folderPath);
@@ -159,8 +163,9 @@ class ApplicationRepository {
     return folderPath;
   }
 
-  /// Clone master profile to job application.
-  Future<void> cloneProfile(
+  /// Clone master profile to job application. Returns the saved application,
+  /// including its folder path.
+  Future<JobApplication> cloneProfile(
     MasterProfile profile,
     JobApplication application,
   ) async {
@@ -218,8 +223,10 @@ class ApplicationRepository {
           userDataPath,
         );
       }
-      await cvFile
-          .writeAsString(JsonConstants.prettyEncoder.convert(cvJson));
+      await SafeFile.writeString(
+        cvFile,
+        JsonConstants.prettyEncoder.convert(cvJson),
+      );
 
       // Clone cover letter with defaults from profile, replacing placeholders
       final coverLetter = JobCoverLetter.fromDefault(
@@ -235,7 +242,8 @@ class ApplicationRepository {
       );
 
       final clFile = File(p.join(folderPath, 'cl_data.json'));
-      await clFile.writeAsString(
+      await SafeFile.writeString(
+        clFile,
         JsonConstants.prettyEncoder.convert(coverLetter.toJson()),
       );
 
@@ -243,7 +251,8 @@ class ApplicationRepository {
       final pdfSettings =
           TemplateCustomization(language: application.baseLanguage.code);
       final pdfFile = File(p.join(folderPath, 'pdf_settings.json'));
-      await pdfFile.writeAsString(
+      await SafeFile.writeString(
+        pdfFile,
         JsonConstants.prettyEncoder.convert(pdfSettings.toJson()),
       );
 
@@ -252,6 +261,7 @@ class ApplicationRepository {
       await save(updatedApp);
 
       logInfo('Profile cloned to: $folderPath', tag: 'AppRepo');
+      return updatedApp;
     } catch (e) {
       logError('Error cloning profile to application',
           error: e, tag: 'AppRepo');
@@ -279,6 +289,7 @@ class ApplicationRepository {
       }
       return JobCvData.fromJson(json);
     } catch (e) {
+      SafeFile.markUnreadable(File(p.join(folderPath, 'cv_data.json')));
       logError('Error loading job CV data', error: e, tag: 'AppRepo');
       return null;
     }
@@ -297,7 +308,10 @@ class ApplicationRepository {
           userDataPath,
         );
       }
-      await file.writeAsString(JsonConstants.prettyEncoder.convert(json));
+      await SafeFile.writeString(
+        file,
+        JsonConstants.prettyEncoder.convert(json),
+      );
       logDebug('Job CV data saved', tag: 'AppRepo');
     } catch (e) {
       logError('Error saving job CV data', error: e, tag: 'AppRepo');
@@ -317,6 +331,7 @@ class ApplicationRepository {
       final json = jsonDecode(content) as Map<String, dynamic>;
       return JobCoverLetter.fromJson(json);
     } catch (e) {
+      SafeFile.markUnreadable(File(p.join(folderPath, 'cl_data.json')));
       logError('Error loading job cover letter', error: e, tag: 'AppRepo');
       return null;
     }
@@ -327,7 +342,8 @@ class ApplicationRepository {
       String folderPath, JobCoverLetter letter) async {
     try {
       final file = File(p.join(folderPath, 'cl_data.json'));
-      await file.writeAsString(
+      await SafeFile.writeString(
+        file,
         JsonConstants.prettyEncoder.convert(letter.toJson()),
       );
       logDebug('Job cover letter saved', tag: 'AppRepo');

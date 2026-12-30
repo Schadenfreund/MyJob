@@ -252,7 +252,7 @@ class EducationSection extends StatelessWidget {
   }
 
   /// Static method to show add education dialog from anywhere
-  /// Used by ProfileSectionCard's add button
+  /// Used by SectionCard's add button
   static Future<void> showAddDialog(BuildContext context) async {
     final provider = context.read<UserDataProvider>();
     final result = await showDialog<Education>(

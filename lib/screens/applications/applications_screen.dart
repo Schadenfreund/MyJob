@@ -17,10 +17,12 @@ import '../../services/storage_service.dart';
 import '../../services/application_export_service.dart';
 import 'application_editor_dialog.dart';
 import '../../dialogs/job_application_pdf_dialog.dart';
+import '../../dialogs/report_export_dialog.dart';
 import '../job_cv_editor/job_cv_editor_screen.dart';
 import 'widgets/compact_application_card.dart';
 import '../../widgets/app_card.dart';
 import '../../localization/app_localizations.dart';
+import '../../widgets/expand_indicator.dart';
 
 /// Applications Screen - Modern job application tracking with statistics
 class ApplicationsScreen extends StatefulWidget {
@@ -44,6 +46,7 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
   static const String _prefKeySuccessfulExpanded = 'apps_successful_expanded';
   static const String _prefKeyNoResponseExpanded = 'apps_noresponse_expanded';
   static const String _prefKeyRejectedExpanded = 'apps_rejected_expanded';
+  static const String _prefKeyLastAppointment = 'report_last_appointment';
 
   final _prefs = PreferencesService.instance;
 
@@ -318,11 +321,7 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
                     ),
                   ),
                   const Spacer(),
-                  Icon(
-                    _statsExpanded ? Icons.expand_less : Icons.expand_more,
-                    color: theme.colorScheme.primary,
-                    size: 20,
-                  ),
+                  ExpandIndicator(isExpanded: _statsExpanded),
                 ],
               ),
             ),
@@ -672,11 +671,7 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
                     ),
                   ),
                   const Spacer(),
-                  Icon(
-                    isExpanded ? Icons.expand_less : Icons.expand_more,
-                    color: theme.colorScheme.primary,
-                    size: 20,
-                  ),
+                  ExpandIndicator(isExpanded: isExpanded),
                 ],
               ),
             ),
@@ -876,6 +871,11 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
           return;
         }
 
+        if (!isCV && coverLetter == null) {
+          UIUtils.showError(context, context.tr('failed_load_cover_letter'));
+          return;
+        }
+
         showDialog(
           context: context,
           builder: (context) => JobApplicationPdfDialog(
@@ -934,6 +934,29 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
       return;
     }
 
+    await _prefs.initialize();
+    if (!context.mounted) return;
+
+    final options = await showDialog<ReportExportOptions>(
+      context: context,
+      builder: (context) => ReportExportDialog(
+        initialAppointment: DateTime.tryParse(
+            _prefs.getString(_prefKeyLastAppointment) ?? ''),
+      ),
+    );
+
+    if (options == null || !context.mounted) return; // User cancelled
+
+    // Remember the date for the next export
+    final lastAppointment = options.lastAppointment;
+    if (lastAppointment != null) {
+      await _prefs.setString(
+          _prefKeyLastAppointment, lastAppointment.toIso8601String());
+    } else {
+      await _prefs.remove(_prefKeyLastAppointment);
+    }
+    if (!context.mounted) return;
+
     // Let user choose save location
     final outputDir = await FilePicker.platform.getDirectoryPath(
       dialogTitle: context.tr('select_folder_save'),
@@ -951,6 +974,7 @@ class _ApplicationsScreenState extends State<ApplicationsScreen> {
           .exportStatisticsMarkdown(
         applications: apps,
         outputDir: outputDir,
+        lastAppointment: lastAppointment,
       );
 
       if (!context.mounted) return;

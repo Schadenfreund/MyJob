@@ -99,6 +99,9 @@ class AppTheme {
         error: AppColors.lightDanger,
         onSurface: AppColors.lightTextPrimary,
         surfaceContainerHighest: AppColors.lightHover,
+        onSurfaceVariant: AppColors.lightTextSecondary, // field icons
+        outline: AppColors.lightTextSecondary, // switch outline
+        outlineVariant: AppColors.lightBorder, // dividers
       ),
 
       scaffoldBackgroundColor: AppColors.lightBackground,
@@ -207,6 +210,10 @@ class AppTheme {
           borderRadius: BorderRadius.circular(AppDimensions.inputBorderRadius),
           borderSide: const BorderSide(color: AppColors.lightBorder, width: 1),
         ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimensions.inputBorderRadius),
+          borderSide: const BorderSide(color: AppColors.lightBorder, width: 1),
+        ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppDimensions.inputBorderRadius),
           borderSide: const BorderSide(color: AppColors.lightBorder, width: 1),
@@ -309,6 +316,9 @@ class AppTheme {
         error: AppColors.darkDanger,
         onSurface: AppColors.darkTextPrimary,
         surfaceContainerHighest: AppColors.darkHover,
+        onSurfaceVariant: AppColors.darkTextSecondary, // field icons
+        outline: AppColors.darkTextSecondary, // switch outline
+        outlineVariant: AppColors.darkBorder, // dividers
       ),
 
       scaffoldBackgroundColor: AppColors.darkBackground,
@@ -414,6 +424,10 @@ class AppTheme {
           vertical: AppSpacing.sm,
         ),
         border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppDimensions.inputBorderRadius),
+          borderSide: const BorderSide(color: AppColors.darkBorder, width: 1),
+        ),
+        disabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppDimensions.inputBorderRadius),
           borderSide: const BorderSide(color: AppColors.darkBorder, width: 1),
         ),

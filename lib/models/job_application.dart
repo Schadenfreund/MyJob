@@ -176,7 +176,10 @@ class JobApplication {
         'statusHistory': statusHistory?.map((s) => s.toJson()).toList(),
       };
 
-  /// Create a copy with updated fields
+  static const _unset = Object();
+
+  /// Create a copy with updated fields. Optional text fields can be cleared by
+  /// passing null.
   JobApplication copyWith({
     String? id,
     String? company,
@@ -186,13 +189,13 @@ class JobApplication {
     ApplicationStatus? status,
     DateTime? applicationDate,
     DateTime? lastUpdated,
-    String? location,
-    String? jobUrl,
-    String? contactFirstName,
-    String? contactLastName,
-    String? contactEmail,
-    String? notes,
-    String? salary,
+    Object? location = _unset,
+    Object? jobUrl = _unset,
+    Object? contactFirstName = _unset,
+    Object? contactLastName = _unset,
+    Object? contactEmail = _unset,
+    Object? notes = _unset,
+    Object? salary = _unset,
     DateTime? interviewDate,
     DateTime? followUpDate,
     List<Reminder>? reminders,
@@ -207,13 +210,13 @@ class JobApplication {
       status: status ?? this.status,
       applicationDate: applicationDate ?? this.applicationDate,
       lastUpdated: lastUpdated ?? this.lastUpdated,
-      location: location ?? this.location,
-      jobUrl: jobUrl ?? this.jobUrl,
-      contactFirstName: contactFirstName ?? this.contactFirstName,
-      contactLastName: contactLastName ?? this.contactLastName,
-      contactEmail: contactEmail ?? this.contactEmail,
-      notes: notes ?? this.notes,
-      salary: salary ?? this.salary,
+      location: location == _unset ? this.location : location as String?,
+      jobUrl: jobUrl == _unset ? this.jobUrl : jobUrl as String?,
+      contactFirstName: contactFirstName == _unset ? this.contactFirstName : contactFirstName as String?,
+      contactLastName: contactLastName == _unset ? this.contactLastName : contactLastName as String?,
+      contactEmail: contactEmail == _unset ? this.contactEmail : contactEmail as String?,
+      notes: notes == _unset ? this.notes : notes as String?,
+      salary: salary == _unset ? this.salary : salary as String?,
       interviewDate: interviewDate ?? this.interviewDate,
       followUpDate: followUpDate ?? this.followUpDate,
       reminders: reminders ?? this.reminders,
@@ -224,7 +227,9 @@ class JobApplication {
   /// Create a copy with a new status, recording the transition in [statusHistory].
   ///
   /// [at] defaults to now; pass a custom value when back-filling history entries.
-  /// Automatically sets [applicationDate] the first time status reaches [applied].
+  /// The first time a draft becomes [ApplicationStatus.applied], this also sets
+  /// [applicationDate], replacing the creation timestamp a new draft starts
+  /// with. A date the user picked by hand is kept.
   JobApplication withStatusChange(
     ApplicationStatus newStatus, {
     String? notes,
@@ -232,18 +237,48 @@ class JobApplication {
   }) {
     if (newStatus == status) return this;
     final when = at ?? DateTime.now();
+    final isFirstSubmission = newStatus == ApplicationStatus.applied &&
+        (applicationDate == null ||
+            (status == ApplicationStatus.draft &&
+                getStatusChangeDate(ApplicationStatus.applied) == null &&
+                !_hasManualApplicationDate));
     return copyWith(
       status: newStatus,
       lastUpdated: DateTime.now(),
-      applicationDate: newStatus == ApplicationStatus.applied &&
-              applicationDate == null
-          ? when
-          : applicationDate,
+      applicationDate: isFirstSubmission ? when : applicationDate,
       statusHistory: [
         ...safeStatusHistory,
         StatusChange(status: newStatus, changedAt: when, notes: notes),
       ],
     );
+  }
+
+  /// The date picker yields a plain date (midnight), while automatic stamps
+  /// carry a time of day.
+  bool get _hasManualApplicationDate {
+    final date = applicationDate;
+    return date != null &&
+        date == DateTime(date.year, date.month, date.day);
+  }
+
+  /// The date the application was actually submitted.
+  ///
+  /// Older versions kept the draft's creation time as [applicationDate] when
+  /// the application was sent later. In that case the first recorded
+  /// [ApplicationStatus.applied] entry is the correct date.
+  DateTime? get submittedDate {
+    final stored = applicationDate;
+    final firstApplied = chronologicalStatusHistory
+        .where((c) => c.status == ApplicationStatus.applied)
+        .firstOrNull
+        ?.changedAt;
+    if (stored == null) return firstApplied;
+    if (firstApplied != null &&
+        !_hasManualApplicationDate &&
+        stored.isBefore(firstApplied)) {
+      return firstApplied;
+    }
+    return stored;
   }
 
   /// Get the date when a specific status was reached, if ever

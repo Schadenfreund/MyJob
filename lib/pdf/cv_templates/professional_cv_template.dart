@@ -705,80 +705,8 @@ class ProfessionalCvTemplate extends BasePdfTemplate<CvData>
 
     widgets.add(pw.SizedBox(height: s.sectionGapMinor));
 
-    // Determine last section for bottom margin control
-    final hasEducation = cv.education.isNotEmpty;
-    final hasExperience = cv.experiences.isNotEmpty;
-    final hasLanguages = cv.languages.isNotEmpty;
-    final hasInterests = cv.interests.isNotEmpty;
-    final hasSkills = cv.skills.isNotEmpty;
-
-    // Get page break settings
-    final pageBreaks = s.customization.sectionPageBreaks;
-
-    // Profile section
-    if (cv.profile.isNotEmpty) {
-      widgets.add(_buildProfileSection(cv, s));
-    }
-
-    // Skills and Interests side by side (if both exist)
-    if (hasSkills && hasInterests) {
-      // Page break before Skills (if enabled) when side-by-side
-      if (pageBreaks.beforeSkills) {
-        widgets.add(pw.NewPage());
-      }
-      widgets.add(_buildSkillsAndInterestsSideBySide(cv, s));
-    } else {
-      // Skills alone
-      if (hasSkills) {
-        // Page break before Skills if enabled (no GUI toggle)
-        if (pageBreaks.beforeSkills) {
-          widgets.add(pw.NewPage());
-        }
-        final isLast =
-            !hasInterests && !hasLanguages && !hasExperience && !hasEducation;
-        widgets
-            .add(_buildSkillsSection(cv, s, false, addBottomMargin: !isLast));
-      }
-      // Interests alone
-      if (hasInterests) {
-        // Page break before Interests if enabled (no GUI toggle)
-        if (pageBreaks.beforeInterests) {
-          widgets.add(pw.NewPage());
-        }
-        final isLast = !hasLanguages && !hasExperience && !hasEducation;
-        widgets.add(_buildInterestsSection(cv, s, addBottomMargin: !isLast));
-      }
-    }
-
-    // Languages (before Experience - usually shorter)
-    if (hasLanguages) {
-      // Page break before Languages if enabled
-      if (pageBreaks.beforeLanguages) {
-        widgets.add(pw.NewPage());
-      }
-      final isLast = !hasExperience && !hasEducation;
-      widgets.add(_buildLanguagesSection(cv, s, addBottomMargin: !isLast));
-    }
-
-    // Experience
-    if (hasExperience) {
-      // Page break before Experience if enabled
-      if (pageBreaks.beforeExperience) {
-        widgets.add(pw.NewPage());
-      }
-      // Only add bottom margin if education follows
-      widgets.add(_buildExperienceSection(cv, s, experienceLayout,
-          addBottomMargin: hasEducation));
-    }
-
-    // Education (last section - no bottom margin)
-    if (hasEducation) {
-      // Page break before Education if enabled
-      if (pageBreaks.beforeEducation) {
-        widgets.add(pw.NewPage());
-      }
-      widgets.add(_buildEducationSection(cv, s, false, addBottomMargin: false));
-    }
+    widgets.addAll(_buildSectionsInOrder(cv, s, experienceLayout,
+        pairSkillsAndInterests: true));
 
     return widgets;
   }
@@ -807,67 +735,8 @@ class ProfessionalCvTemplate extends BasePdfTemplate<CvData>
 
     widgets.add(pw.SizedBox(height: s.sectionGapMinor));
 
-    // Determine last section to avoid bottom margin
-    final hasEducation = cv.education.isNotEmpty;
-    final hasExperience = cv.experiences.isNotEmpty;
-    final hasInterests = cv.interests.isNotEmpty;
-    final hasLanguages = cv.languages.isNotEmpty;
-    final hasSkills = cv.skills.isNotEmpty;
-    final hasProfile = cv.profile.isNotEmpty;
-
-    // Get page break settings (code support, no GUI for Compact)
-    final pageBreaks = s.customization.sectionPageBreaks;
-
-    // Profile (if exists)
-    if (hasProfile) {
-      widgets.add(_buildProfileSection(cv, s));
-    }
-
-    // Skills
-    if (hasSkills) {
-      if (pageBreaks.beforeSkills) {
-        widgets.add(pw.NewPage());
-      }
-      final isLast =
-          !hasLanguages && !hasInterests && !hasExperience && !hasEducation;
-      widgets.add(_buildSkillsSection(cv, s, true, addBottomMargin: !isLast));
-    }
-
-    // Languages
-    if (hasLanguages) {
-      if (pageBreaks.beforeLanguages) {
-        widgets.add(pw.NewPage());
-      }
-      final isLast = !hasInterests && !hasExperience && !hasEducation;
-      widgets.add(_buildLanguagesSection(cv, s, addBottomMargin: !isLast));
-    }
-
-    // Interests
-    if (hasInterests) {
-      if (pageBreaks.beforeInterests) {
-        widgets.add(pw.NewPage());
-      }
-      final isLast = !hasExperience && !hasEducation;
-      widgets.add(_buildInterestsSection(cv, s, addBottomMargin: !isLast));
-    }
-
-    // Experience
-    if (hasExperience) {
-      if (pageBreaks.beforeExperience) {
-        widgets.add(pw.NewPage());
-      }
-      final isLast = !hasEducation;
-      widgets.add(_buildExperienceSection(cv, s, experienceLayout,
-          addBottomMargin: !isLast));
-    }
-
-    // Education (last section by default)
-    if (hasEducation) {
-      if (pageBreaks.beforeEducation) {
-        widgets.add(pw.NewPage());
-      }
-      widgets.add(_buildEducationSection(cv, s, false, addBottomMargin: false));
-    }
+    widgets.addAll(
+        _buildSectionsInOrder(cv, s, experienceLayout, compactSkills: true));
 
     return widgets;
   }
@@ -1634,37 +1503,49 @@ class ProfessionalCvTemplate extends BasePdfTemplate<CvData>
   // ===========================================================================
 
   /// Build sections in the order specified by customization
+  ///
+  /// [compactSkills] renders skills in their dense form.
+  /// [pairSkillsAndInterests] puts skills and interests side by side when they
+  /// are neighbours.
   List<pw.Widget> _buildSectionsInOrder(
     CvData cv,
     PdfStyling s,
     ExperienceLayout experienceLayout, {
-    bool isCompact = false,
+    bool compactSkills = false,
+    bool pairSkillsAndInterests = false,
   }) {
     final sections = <pw.Widget>[];
-    final order = _getSectionOrder(s.customization.sectionOrderPreset);
+    final hasContent = {
+      'profile': cv.profile.isNotEmpty,
+      'skills': cv.skills.isNotEmpty,
+      'experience': cv.experiences.isNotEmpty,
+      'education': cv.education.isNotEmpty,
+      'languages': cv.languages.isNotEmpty,
+      'interests': cv.interests.isNotEmpty,
+    };
+    final order = s.customization.effectiveSectionOrder
+        .where((section) => hasContent[section] ?? false)
+        .toList();
+    final lastSection = order.isEmpty ? null : order.last;
 
-    // Find the last section that will be rendered
-    String? lastSection;
-    for (var i = order.length - 1; i >= 0; i--) {
-      final sectionName = order[i];
-      final hasContent = (sectionName == 'profile' && cv.profile.isNotEmpty) ||
-          (sectionName == 'skills' && cv.skills.isNotEmpty) ||
-          (sectionName == 'experience' && cv.experiences.isNotEmpty) ||
-          (sectionName == 'education' && cv.education.isNotEmpty) ||
-          (sectionName == 'languages' && cv.languages.isNotEmpty) ||
-          (sectionName == 'interests' && cv.interests.isNotEmpty);
-
-      if (hasContent) {
-        lastSection = sectionName;
-        break;
-      }
-    }
-
-    // Get page break settings
     final pageBreaks = s.customization.sectionPageBreaks;
+
+    // Skills and interests share a row when interests directly follow skills
+    final skillsIndex = order.indexOf('skills');
+    final paired = pairSkillsAndInterests &&
+        !pageBreaks.beforeInterests &&
+        skillsIndex != -1 &&
+        skillsIndex + 1 < order.length &&
+        order[skillsIndex + 1] == 'interests';
 
     for (final sectionName in order) {
       final isLast = sectionName == lastSection;
+
+      // The first section stays below the header, otherwise the header would
+      // be alone on its page
+      if (sectionName != order.first && pageBreaks.isBefore(sectionName)) {
+        sections.add(pw.NewPage());
+      }
 
       switch (sectionName) {
         case 'profile':
@@ -1675,21 +1556,15 @@ class ProfessionalCvTemplate extends BasePdfTemplate<CvData>
 
         case 'skills':
           if (cv.skills.isNotEmpty) {
-            // Add page break before Skills if enabled (no GUI toggle)
-            if (pageBreaks.beforeSkills) {
-              sections.add(pw.NewPage());
-            }
-            sections.add(_buildSkillsSection(cv, s, isCompact,
-                addBottomMargin: !isLast));
+            sections.add(paired
+                ? _buildSkillsAndInterestsSideBySide(cv, s)
+                : _buildSkillsSection(cv, s, compactSkills,
+                    addBottomMargin: !isLast));
           }
           break;
 
         case 'experience':
           if (cv.experiences.isNotEmpty) {
-            // Add page break before Experience if enabled
-            if (pageBreaks.beforeExperience) {
-              sections.add(pw.NewPage());
-            }
             sections.add(_buildExperienceSection(cv, s, experienceLayout,
                 addBottomMargin: !isLast));
           }
@@ -1697,32 +1572,20 @@ class ProfessionalCvTemplate extends BasePdfTemplate<CvData>
 
         case 'education':
           if (cv.education.isNotEmpty) {
-            // Add page break before Education if enabled
-            if (pageBreaks.beforeEducation) {
-              sections.add(pw.NewPage());
-            }
-            sections.add(_buildEducationSection(cv, s, isCompact,
+            sections.add(_buildEducationSection(cv, s, false,
                 addBottomMargin: !isLast));
           }
           break;
 
         case 'languages':
           if (cv.languages.isNotEmpty) {
-            // Add page break before Languages if enabled
-            if (pageBreaks.beforeLanguages) {
-              sections.add(pw.NewPage());
-            }
             sections
                 .add(_buildLanguagesSection(cv, s, addBottomMargin: !isLast));
           }
           break;
 
         case 'interests':
-          if (cv.interests.isNotEmpty) {
-            // Add page break before Interests if enabled (no GUI toggle)
-            if (pageBreaks.beforeInterests) {
-              sections.add(pw.NewPage());
-            }
+          if (cv.interests.isNotEmpty && !paired) {
             sections
                 .add(_buildInterestsSection(cv, s, addBottomMargin: !isLast));
           }
@@ -1731,51 +1594,6 @@ class ProfessionalCvTemplate extends BasePdfTemplate<CvData>
     }
 
     return sections;
-  }
-
-  /// Get section order based on preset
-  List<String> _getSectionOrder(SectionOrderPreset preset) {
-    switch (preset) {
-      case SectionOrderPreset.standard:
-        return [
-          'profile',
-          'skills',
-          'experience',
-          'education',
-          'languages',
-          'interests'
-        ];
-
-      case SectionOrderPreset.educationFirst:
-        return [
-          'profile',
-          'education',
-          'experience',
-          'skills',
-          'languages',
-          'interests'
-        ];
-
-      case SectionOrderPreset.skillsFirst:
-        return [
-          'profile',
-          'skills',
-          'experience',
-          'education',
-          'languages',
-          'interests'
-        ];
-
-      case SectionOrderPreset.experienceFirst:
-        return [
-          'profile',
-          'experience',
-          'skills',
-          'education',
-          'languages',
-          'interests'
-        ];
-    }
   }
 
   /// Build profile/summary section with improved text spacing

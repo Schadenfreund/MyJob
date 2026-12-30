@@ -218,17 +218,19 @@ class NotesProvider with ChangeNotifier {
       categoryNotes.insert(newIndex, movedNote);
 
       // Update sortOrder for all notes in this category
+      final changed = <NoteItem>[];
       for (var i = 0; i < categoryNotes.length; i++) {
         final note = categoryNotes[i];
+        if (note.sortOrder == i) continue;
         final updated = note.copyWith(sortOrder: i);
         final globalIndex = _notes.indexWhere((n) => n.id == note.id);
         if (globalIndex >= 0) {
           _notes[globalIndex] = updated;
+          changed.add(updated);
         }
       }
 
-      // Save all updated notes
-      await _notesRepo.saveAll(_notes);
+      await _notesRepo.saveAll(changed);
       notifyListeners();
     } catch (e) {
       logError('Error reordering notes', error: e, tag: 'Notes');

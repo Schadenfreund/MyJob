@@ -5,6 +5,7 @@ import '../../providers/templates_provider.dart';
 import '../../widgets/tabbed_cv_editor.dart';
 import '../../dialogs/cv_template_pdf_preview_launcher.dart';
 import '../../localization/app_localizations.dart';
+import '../../utils/ui_utils.dart';
 
 /// CV Template Editor Screen - Streamlined content-focused editor
 ///
@@ -41,9 +42,7 @@ class _CvTemplateEditorScreenState extends State<CvTemplateEditorScreen> {
     if (template == null) {
       if (mounted) {
         Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('template_not_found'))),
-        );
+        UIUtils.showWarning(context, context.tr('template_not_found'));
       }
       return;
     }
@@ -73,23 +72,11 @@ class _CvTemplateEditorScreenState extends State<CvTemplateEditorScreen> {
       });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.tr('template_saved')),
-            backgroundColor: Theme.of(context).colorScheme.primary,
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        UIUtils.showSuccess(context, context.tr('template_saved'));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${context.tr('template_save_failed')}: ${e.toString()}'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-            duration: const Duration(seconds: 5),
-          ),
-        );
+        UIUtils.showError(context, '${context.tr('template_save_failed')}: ${e.toString()}');
       }
     }
   }

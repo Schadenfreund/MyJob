@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 import '../models/notes_data.dart';
+import '../utils/markdown_utils.dart';
 
 /// Service for generating notes reports in Markdown format
 /// Supports separate English and German exports
@@ -196,12 +197,12 @@ class NotesStatisticsMarkdownService {
             final intDate = note.interviewDate != null
                 ? DateFormat('dd.MM.yyyy').format(note.interviewDate!)
                 : '-';
-            final salary = note.salaryExpectation ?? '-';
+            final salary = markdownCell(note.salaryExpectation);
             final status = isGerman
                 ? (note.archived ? '📦 Archiviert' : '📌 Aktiv')
                 : (note.archived ? '📦 Archived' : '📌 Active');
             buffer.writeln(
-                '| ${note.title} | $intDate | $salary | $status |');
+                '| ${markdownCell(note.title)} | $intDate | $salary | $status |');
           }
           break;
         case NoteType.companyLead:
@@ -210,8 +211,8 @@ class NotesStatisticsMarkdownService {
               : '| Company | Location | Lead Status | Contact | Status |');
           buffer.writeln('|-------|----------|-------------|---------|--------|');
           for (final note in notes) {
-            final location = note.location ?? '-';
-            final contact = note.contactPerson ?? '-';
+            final location = markdownCell(note.location);
+            final contact = markdownCell(note.contactPerson);
             final leadStatus = note.leadStatus != null
                 ? (isGerman
                     ? _getLeadStatusLabelDe(note.leadStatus!)
@@ -225,7 +226,7 @@ class NotesStatisticsMarkdownService {
                     ? '✅ Done'
                     : (note.archived ? '📦 Archived' : '📌 Active'));
             buffer.writeln(
-                '| ${note.title} | $location | $leadStatus | $contact | $status |');
+                '| ${markdownCell(note.title)} | $location | $leadStatus | $contact | $status |');
           }
           break;
         default:
@@ -249,7 +250,7 @@ class NotesStatisticsMarkdownService {
                     ? '✅ Done'
                     : (note.archived ? '📦 Archived' : '📌 Active'));
             buffer.writeln(
-                '| ${note.title} | $priorityIcon $priority | $due | $status |');
+                '| ${markdownCell(note.title)} | $priorityIcon $priority | $due | $status |');
           }
       }
       buffer.writeln();
@@ -295,7 +296,7 @@ class NotesStatisticsMarkdownService {
           : (note.completed
               ? '✅ Done'
               : (note.archived ? '📦 Archived' : '📌 Active'));
-      buffer.writeln('| $created | $type | $title | $priorityIcon $priority | $due | $status |');
+      buffer.writeln('| $created | $type | ${markdownCell(title)} | $priorityIcon $priority | $due | $status |');
     }
   }
 

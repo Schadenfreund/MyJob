@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'log_service.dart';
+import 'safe_file.dart';
 import 'package:path/path.dart' as p;
 import '../models/cv_template.dart';
 import '../models/cover_letter_template.dart';
@@ -198,7 +199,8 @@ class TemplatesStorageService {
           File(p.join(userDataPath, 'cv_templates', '${template.id}.json'));
 
       final updatedTemplate = template.copyWith(lastModified: DateTime.now());
-      await file.writeAsString(
+      await SafeFile.writeString(
+        file,
         JsonConstants.prettyEncoder.convert(updatedTemplate.toJson()),
       );
 
@@ -284,7 +286,8 @@ class TemplatesStorageService {
           userDataPath, 'cover_letter_templates', '${template.id}.json'));
 
       final updatedTemplate = template.copyWith(lastModified: DateTime.now());
-      await file.writeAsString(
+      await SafeFile.writeString(
+        file,
         JsonConstants.prettyEncoder.convert(updatedTemplate.toJson()),
       );
 
@@ -366,7 +369,8 @@ class TemplatesStorageService {
           File(p.join(userDataPath, 'cv_instances', '${instance.id}.json'));
 
       final updatedInstance = instance.copyWith(lastModified: DateTime.now());
-      await file.writeAsString(
+      await SafeFile.writeString(
+        file,
         JsonConstants.prettyEncoder.convert(updatedInstance.toJson()),
       );
 
@@ -446,7 +450,8 @@ class TemplatesStorageService {
           userDataPath, 'cover_letter_instances', '${instance.id}.json'));
 
       final updatedInstance = instance.copyWith(lastModified: DateTime.now());
-      await file.writeAsString(
+      await SafeFile.writeString(
+        file,
         JsonConstants.prettyEncoder.convert(updatedInstance.toJson()),
       );
 

@@ -7,6 +7,7 @@ import '../../../services/settings_service.dart';
 import '../../../localization/app_localizations.dart';
 import '../../../utils/platform_utils.dart';
 import '../../../utils/dialog_utils.dart';
+import '../../../utils/ui_utils.dart';
 
 /// Dialog for exporting CV as PDF
 class CvExportDialog extends StatefulWidget {
@@ -176,12 +177,7 @@ class _CvExportDialogState extends State<CvExportDialog> {
     } catch (e) {
       if (mounted) {
         setState(() => _isExporting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${context.tr('error_exporting_cv')}: $e'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        UIUtils.showError(context, '${context.tr('error_exporting_cv')}: $e');
       }
     }
   }

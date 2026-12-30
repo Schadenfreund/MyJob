@@ -1,3 +1,4 @@
+import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +11,9 @@ import 'providers/templates_provider.dart';
 import 'providers/user_data_provider.dart';
 import 'providers/pdf_presets_provider.dart';
 import 'providers/notes_provider.dart';
+import 'services/auto_backup_service.dart';
+import 'services/backup_service.dart';
+import 'services/preferences_service.dart';
 import 'services/settings_service.dart';
 import 'services/log_service.dart';
 import 'services/migration_service.dart';
@@ -31,6 +35,21 @@ void main() async {
   await LogService.instance.init();
   await LogService.instance.cleanOldLogs(keepDays: 7);
   logInfo('Application starting', tag: 'App');
+
+  // Keep unexpected errors in the log file so users can report them
+  final defaultOnError = FlutterError.onError;
+  FlutterError.onError = (details) {
+    logError('Unhandled Flutter error',
+        error: details.exception, stackTrace: details.stack, tag: 'App');
+    defaultOnError?.call(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stackTrace) {
+    logError('Unhandled error',
+        error: error, stackTrace: stackTrace, tag: 'App');
+    return false;
+  };
+
+  await BackupService.instance.recoverInterruptedRestore();
 
   // Run migration if needed (convert old user_data.json to new structure)
   final migrated = await MigrationService.instance.migrateIfNeeded();
@@ -57,18 +76,27 @@ void main() async {
     await windowManager.setResizable(true); // Ensure window is resizable
   });
 
-  runApp(const MyJobApp());
+  // Load before the first frame: theme, language and collapsed cards depend
+  // on these
+  await PreferencesService.instance.initialize();
+  final settings = SettingsService();
+  await settings.loadSettings();
+
+  runApp(MyJobApp(settings: settings));
 }
 
 class MyJobApp extends StatelessWidget {
-  const MyJobApp({super.key});
+  const MyJobApp({super.key, required this.settings});
+
+  final SettingsService settings;
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider(
-            create: (_) => SettingsService()..loadSettings()),
+            lazy: false, create: (_) => AutoBackupService(settings)..start()),
         ChangeNotifierProvider(create: (_) => AppState()),
         ChangeNotifierProvider(create: (_) => UserDataProvider()..loadAll()),
         ChangeNotifierProvider(create: (_) => TemplatesProvider()..loadAll()),

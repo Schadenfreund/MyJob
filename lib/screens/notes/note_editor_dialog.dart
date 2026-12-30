@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../models/notes_data.dart';
-import '../../models/job_application.dart';
 import '../../providers/applications_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/ui_utils.dart';

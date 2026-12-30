@@ -173,8 +173,8 @@ class InterestsSection extends StatelessWidget {
               await provider.deleteInterest(interest.id);
               if (context.mounted) Navigator.pop(context);
             },
-            icon: const Icon(Icons.delete, color: Colors.red),
-            label: Text(context.tr('delete'), style: const TextStyle(color: Colors.red)),
+            icon: Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
+            label: Text(context.tr('delete'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ),
           const Spacer(),
           TextButton(

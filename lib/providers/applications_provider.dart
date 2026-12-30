@@ -244,12 +244,7 @@ class ApplicationsProvider extends ChangeNotifier {
     logDebug('Cover letter body in master (chars: ${profileToUse.defaultCoverLetterBody.length})', tag: 'Applications');
 
     // Clone the profile data to the job application folder
-    await _appRepo.cloneProfile(profileToUse, application);
-
-    // Reload the application to get the updated folderPath
-    final applications = await _appRepo.loadAll();
-    final createdApp =
-        applications.firstWhere((app) => app.id == application.id);
+    final createdApp = await _appRepo.cloneProfile(profileToUse, application);
 
     _applications.insert(0, createdApp);
     _invalidateCache();

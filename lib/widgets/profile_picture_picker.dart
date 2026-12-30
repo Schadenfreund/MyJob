@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import '../utils/ui_utils.dart';
+import '../localization/app_localizations.dart';
 
 /// A widget for selecting and displaying a profile picture
 class ProfilePicturePicker extends StatelessWidget {
@@ -159,7 +161,7 @@ class ProfilePicturePicker extends StatelessWidget {
           children: [
             ListTile(
               leading: const Icon(Icons.photo_library),
-              title: const Text('Choose from gallery'),
+              title: Text(context.tr('picture_choose')),
               onTap: () {
                 Navigator.pop(context);
                 _pickImage(context);
@@ -170,7 +172,7 @@ class ProfilePicturePicker extends StatelessWidget {
                 masterProfilePicturePath != imagePath)
               ListTile(
                 leading: const Icon(Icons.sync_alt),
-                title: const Text('Use picture from Master Profile'),
+                title: Text(context.tr('picture_use_profile')),
                 onTap: () {
                   Navigator.pop(context);
                   onImageSelected?.call(masterProfilePicturePath!);
@@ -183,7 +185,7 @@ class ProfilePicturePicker extends StatelessWidget {
                   color: Theme.of(context).colorScheme.error,
                 ),
                 title: Text(
-                  'Remove photo',
+                  context.tr('picture_remove'),
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.error,
                   ),
@@ -195,7 +197,7 @@ class ProfilePicturePicker extends StatelessWidget {
               ),
             ListTile(
               leading: const Icon(Icons.close),
-              title: const Text('Cancel'),
+              title: Text(context.tr('cancel')),
               onTap: () => Navigator.pop(context),
             ),
           ],
@@ -219,12 +221,7 @@ class ProfilePicturePicker extends StatelessWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error selecting image: $e'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        UIUtils.showError(context, context.tr('picture_failed', {'error': '$e'}));
       }
     }
   }

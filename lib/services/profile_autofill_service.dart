@@ -8,6 +8,7 @@ import '../models/user_data/language.dart';
 import '../providers/user_data_provider.dart';
 import '../utils/data_converters.dart';
 import '../localization/app_localizations.dart';
+import '../utils/ui_utils.dart';
 
 /// Service for auto-filling CV and cover letter templates from user profile
 class ProfileAutofillService {
@@ -184,23 +185,7 @@ class ProfileAutofillService {
 
   /// Show success snackbar after auto-fill
   void showSuccessSnackbar(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(
-              Icons.check_circle,
-              color: Theme.of(context).colorScheme.onPrimary,
-            ),
-            const SizedBox(width: 12),
-            Text(context.tr('profile_data_applied')),
-          ],
-        ),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    UIUtils.showSuccess(context, context.tr('profile_data_applied'));
   }
 
   /// Get a summary of what data is available in the profile

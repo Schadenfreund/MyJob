@@ -248,12 +248,13 @@ class PdfEditorController extends ChangeNotifier {
   // LAYOUT MANAGEMENT
   // ============================================================================
 
-  /// Apply a layout preset
+  /// Apply a layout preset. Choices a preset has no opinion on, such as the
+  /// language and the section order, are kept.
   void setLayoutPreset(LayoutPreset preset) {
     _hasExplicitCustomization = true;
     _activePresetId = null;
     _lastAppliedPreset = preset;
-    _customization = preset.toCustomization();
+    _customization = preset.applyTo(_customization);
     _scheduleRegeneration();
     _scheduleSave();
   }

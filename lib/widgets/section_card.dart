@@ -2,21 +2,23 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../services/preferences_service.dart';
 import 'app_card.dart';
+import 'expand_indicator.dart';
 
-/// Reusable collapsible section card for profile data
+/// Collapsible card used for the sections of a screen
 ///
-/// Provides consistent styling across all profile sections with:
-/// - Collapsible header with icon and count badge
-/// - Action button in header
+/// Provides consistent styling with:
+/// - Collapsible header with icon, optional description and count badge
+/// - Optional action button in header
 /// - Smooth expand/collapse animation
 /// - Accent color support for highlighting
 /// - Persistence of expansion state via PreferencesService
-class ProfileSectionCard extends StatefulWidget {
-  const ProfileSectionCard({
+class SectionCard extends StatefulWidget {
+  const SectionCard({
     required this.title,
     required this.icon,
-    required this.count,
     required this.content,
+    this.count = 0,
+    this.description,
     this.cardId,
     this.actionLabel = 'Add',
     this.actionIcon = Icons.add,
@@ -30,6 +32,7 @@ class ProfileSectionCard extends StatefulWidget {
   final String title;
   final IconData icon;
   final int count;
+  final String? description;
   final Widget content;
   final String? cardId;
   final String actionLabel;
@@ -37,38 +40,41 @@ class ProfileSectionCard extends StatefulWidget {
   final VoidCallback? onActionPressed;
   final bool initiallyExpanded;
   final bool useAccentColor;
+  /// Short summary shown while the card is collapsed.
   final Widget? collapsedPreview;
 
   @override
-  State<ProfileSectionCard> createState() => _ProfileSectionCardState();
+  State<SectionCard> createState() => _SectionCardState();
 }
 
-class _ProfileSectionCardState extends State<ProfileSectionCard> {
+class _SectionCardState extends State<SectionCard> {
   late bool _isExpanded;
   final _prefs = PreferencesService.instance;
 
   @override
   void initState() {
     super.initState();
-    // Initialize with default value immediately to prevent LateInitializationError
-    _isExpanded = widget.initiallyExpanded;
-    // Then load saved state asynchronously
+    // Preferences are normally loaded at startup, so the saved state applies
+    // from the first frame
+    _isExpanded = _savedState;
     _loadSavedState();
   }
 
-  /// Load expansion state from preferences
+  // The prefix predates the use of this card outside the profile screen and is
+  // kept so that saved states stay valid.
+  String get _prefKey => 'profile_section_${widget.cardId}';
+
+  bool get _savedState => widget.cardId == null
+      ? widget.initiallyExpanded
+      : _prefs.getBool(_prefKey, defaultValue: widget.initiallyExpanded);
+
+  /// Apply the saved state if preferences were not loaded yet
   Future<void> _loadSavedState() async {
     if (widget.cardId == null) return;
 
     await _prefs.initialize();
-    final prefKey = 'profile_section_${widget.cardId}';
-    final savedState =
-        _prefs.getBool(prefKey, defaultValue: widget.initiallyExpanded);
-
-    if (mounted && savedState != _isExpanded) {
-      setState(() {
-        _isExpanded = savedState;
-      });
+    if (mounted && _savedState != _isExpanded) {
+      setState(() => _isExpanded = _savedState);
     }
   }
 
@@ -80,8 +86,7 @@ class _ProfileSectionCardState extends State<ProfileSectionCard> {
 
     // Save expanded state to preferences if card has an ID
     if (widget.cardId != null) {
-      final prefKey = 'profile_section_${widget.cardId}';
-      await _prefs.setBool(prefKey, _isExpanded);
+      await _prefs.setBool(_prefKey, _isExpanded);
     }
   }
 
@@ -112,7 +117,7 @@ class _ProfileSectionCardState extends State<ProfileSectionCard> {
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: (accentColor ?? theme.colorScheme.primary)
-                          .withOpacity(0.1),
+                          .withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(
                           AppDimensions.inputBorderRadius),
                     ),
@@ -124,35 +129,33 @@ class _ProfileSectionCardState extends State<ProfileSectionCard> {
                   ),
                   const SizedBox(width: AppSpacing.md),
                   // Title
-                  Text(
-                    widget.title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: accentColor,
-                      fontSize: 16,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(child: _buildTitle(theme, accentColor)),
+                        const SizedBox(width: 8),
+                        // Count badge
+                        if (widget.count > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: (accentColor ?? theme.colorScheme.primary)
+                                  .withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '${widget.count}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: accentColor ?? theme.colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  // Count badge
-                  if (widget.count > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: (accentColor ?? theme.colorScheme.primary)
-                            .withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        '${widget.count}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: accentColor ?? theme.colorScheme.primary,
-                        ),
-                      ),
-                    ),
-                  const Spacer(),
                   // Action button
                   if (widget.onActionPressed != null)
                     AppCardActionButton(
@@ -163,13 +166,7 @@ class _ProfileSectionCardState extends State<ProfileSectionCard> {
                     ),
                   const SizedBox(width: AppSpacing.sm),
                   // Expand/collapse icon
-                  Icon(
-                    _isExpanded
-                        ? Icons.keyboard_arrow_up
-                        : Icons.keyboard_arrow_down,
-                    color: theme.textTheme.bodySmall?.color?.withOpacity(0.6),
-                    size: 20,
-                  ),
+                  ExpandIndicator(isExpanded: _isExpanded),
                 ],
               ),
             ),
@@ -203,6 +200,30 @@ class _ProfileSectionCardState extends State<ProfileSectionCard> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildTitle(ThemeData theme, Color? accentColor) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          widget.title,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: accentColor,
+            fontSize: 16,
+          ),
+        ),
+        if (widget.description != null)
+          Text(
+            widget.description!,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+          ),
+      ],
     );
   }
 }

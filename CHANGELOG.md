@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.0] - 2026-12-30
+
+### Added
+
+- **Automatic backup** — Optional in Settings: saves UserData as a dated zip in
+  the backup folder, daily or weekly, and keeps the chosen number of versions.
+- **Movable CV sections** — One list in the PDF editor to drag sections into
+  order and start any of them on a new page (Modern, Compact and Traditional
+  layouts). Replaces the separate page break switches.
+- **Name warnings** — The application form points out hidden characters and
+  names that get shortened in folder and file names.
+- **Applications since the last appointment** — Optional row in the report.
+
+### Changed
+
+- **Consistent design** — The same neutral arrow on everything that expands, one
+  style for all notifications, and translated texts that were still English.
+- **Settings** — Cards can be collapsed like in the other tabs, remember their
+  state and show the most important information while collapsed.
+- **Export report** — All tables list the newest application first; sections and
+  the At a Glance table use the new names and rows.
+- New application folders and PDF names are shorter and keep umlauts. Existing
+  folders are not renamed.
+
+### Fixed
+
+- The application date is now the day a draft is marked as applied, not the day
+  the draft was created. Reports also correct this for existing applications.
+- Creating an application no longer fails silently on tabs or very long names.
+- Interrupted or overlapping saves can no longer damage files in UserData, and
+  unreadable files are kept instead of being overwritten.
+- Optional application fields can be cleared again.
+- Restoring a backup now includes templates and profile pictures. A backup that
+  misses a file is reported as failed.
+- The saved language and theme apply from the first frame.
+- Changing the status in the application editor is recorded in the history, and
+  editing another field afterwards no longer reverts it.
+- Log entries written at the same time no longer overwrite each other.
+- Divider lines match the theme instead of showing up white in dark mode.
+- Switching the CV design keeps the language, section order, page breaks and
+  photo settings.
+- Report totals no longer count drafts, and successful applications have their
+  own row.
+- Characters such as `|` in names no longer break the tables in reports.
+- A backup that cannot be extracted completely is refused before any data is
+  replaced.
+- A restore interrupted by a crash is repaired at the next start.
+- If an update cannot be installed completely, the previous version is put back
+  and started again.
+- Updates are only installed if their published checksum can be verified.
+
+---
+
 ## [1.2.5] - 2026-05-25
 
 ### Changed

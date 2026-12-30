@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../models/user_data/work_experience.dart';
 import '../constants/ui_constants.dart';
 import '../localization/app_localizations.dart';
+import '../utils/ui_utils.dart';
 
 /// Dialog for adding or editing work experience
 ///
@@ -59,21 +60,14 @@ class _ExperienceEditDialogState extends State<ExperienceEditDialog> {
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     if (_startDate == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('please_select_start_date'))),
-      );
+      UIUtils.showWarning(context, context.tr('please_select_start_date'));
       return;
     }
 
     // Validate end date is not before start date
     if (!_isCurrentPosition && _endDate != null) {
       if (_endDate!.isBefore(_startDate!)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.tr('end_date_before_start')),
-            backgroundColor: Colors.red,
-          ),
-        );
+        UIUtils.showError(context, context.tr('end_date_before_start'));
         return;
       }
     }

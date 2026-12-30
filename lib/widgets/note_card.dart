@@ -6,6 +6,7 @@ import '../providers/applications_provider.dart';
 import '../theme/app_theme.dart';
 import '../localization/app_localizations.dart';
 import '../utils/platform_utils.dart';
+import 'expand_indicator.dart';
 
 /// Type-specific card for displaying notes with distinct visual styles
 class NoteCard extends StatefulWidget {
@@ -868,11 +869,7 @@ class _NoteCardState extends State<NoteCard> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                _isExpanded ? Icons.expand_less : Icons.expand_more,
-                size: 14,
-                color: cheatSheetColor,
-              ),
+              ExpandIndicator(isExpanded: _isExpanded, size: 14),
               const SizedBox(width: 2),
               Text(
                 _isExpanded

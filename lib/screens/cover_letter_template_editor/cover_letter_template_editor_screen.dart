@@ -5,6 +5,7 @@ import '../../models/cover_letter_template.dart';
 import '../../widgets/tabbed_cover_letter_editor.dart';
 import '../../dialogs/cover_letter_template_pdf_preview_dialog.dart';
 import '../../localization/app_localizations.dart';
+import '../../utils/ui_utils.dart';
 
 /// Cover Letter Template Editor Screen - Streamlined content-focused editor
 ///
@@ -40,9 +41,7 @@ class _CoverLetterTemplateEditorScreenState
     if (template == null) {
       if (mounted) {
         Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('template_not_found'))),
-        );
+        UIUtils.showWarning(context, context.tr('template_not_found'));
       }
       return;
     }
@@ -195,23 +194,11 @@ class _CoverLetterTemplateEditorScreenState
       });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.tr('template_saved')),
-            backgroundColor: Theme.of(context).colorScheme.primary,
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        UIUtils.showSuccess(context, context.tr('template_saved'));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${context.tr('template_save_failed')}: ${e.toString()}'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-            duration: const Duration(seconds: 5),
-          ),
-        );
+        UIUtils.showError(context, '${context.tr('template_save_failed')}: ${e.toString()}');
       }
     }
   }

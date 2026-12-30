@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 import 'log_service.dart';
+import 'safe_file.dart';
 import 'storage_service.dart';
+import '../constants/app_constants.dart';
 import '../models/notes_data.dart';
 
 /// Repository for notes persistence.
@@ -66,13 +69,6 @@ class NotesRepository {
         notesDir.createSync(recursive: true);
       }
 
-      // First, delete any existing files for this note ID (in case title changed)
-      for (final entity in notesDir.listSync()) {
-        if (entity is File && entity.path.contains(note.id)) {
-          await entity.delete();
-        }
-      }
-
       // Create human-readable filename: sanitized title + ID
       final sanitizedTitle = _sanitizeFileName(note.title);
       final fileName = '${sanitizedTitle}_${note.id}.yaml';
@@ -80,7 +76,16 @@ class NotesRepository {
 
       final yaml = _jsonToYaml(note.toJson());
 
-      await file.writeAsString(yaml);
+      await SafeFile.writeString(file, yaml);
+
+      // Only now remove older files of this note (its title may have changed)
+      for (final entity in notesDir.listSync()) {
+        if (entity is File &&
+            p.basename(entity.path).contains(note.id) &&
+            !p.equals(entity.path, file.path)) {
+          await entity.delete();
+        }
+      }
       logDebug('Note saved: $fileName', tag: 'NotesRepo');
     } catch (e) {
       logError('Error saving note', error: e, tag: 'NotesRepo');
@@ -96,7 +101,7 @@ class NotesRepository {
 
       if (notesDir.existsSync()) {
         for (final entity in notesDir.listSync()) {
-          if (entity is File && entity.path.contains(id)) {
+          if (entity is File && p.basename(entity.path).contains(id)) {
             await entity.delete();
             logDebug('Note file deleted for ID: $id', tag: 'NotesRepo');
           }
@@ -124,7 +129,9 @@ class NotesRepository {
   // ── Private Helpers ────────────────────────────────────────────────
 
   String _sanitizeFileName(String name) {
-    return name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+    return FileConfig.shorten(
+        FileConfig.cleanText(name).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_'),
+        60);
   }
 
   /// Convert YAML map to JSON-compatible map.
@@ -151,6 +158,10 @@ class NotesRepository {
     }
   }
 
+  /// A JSON string literal is also a valid double-quoted YAML scalar.
+  String _quote(String value) =>
+      jsonEncode(value.replaceAll('\r\n', '\n').replaceAll('\r', '\n'));
+
   /// Convert JSON map to YAML string.
   String _jsonToYaml(Map<String, dynamic> json, [int indent = 0]) {
     final buffer = StringBuffer();
@@ -173,18 +184,13 @@ class NotesRepository {
               buffer
                   .write(_jsonToYaml(item as Map<String, dynamic>, indent + 2));
             } else {
-              buffer.writeln('${indentStr}  - $item');
+              buffer.writeln(
+                  '$indentStr  - ${item is String ? _quote(item) : item}');
             }
           }
         }
       } else if (value is String) {
-        final escaped = value
-            .replaceAll(r'\', r'\\')
-            .replaceAll('"', r'\"')
-            .replaceAll('\r\n', r'\n')
-            .replaceAll('\n', r'\n')
-            .replaceAll('\r', r'\r');
-        buffer.writeln('$indentStr$key: "$escaped"');
+        buffer.writeln('$indentStr$key: ${_quote(value)}');
       } else {
         buffer.writeln('$indentStr$key: $value');
       }

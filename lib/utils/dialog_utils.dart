@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import 'ui_utils.dart';
 
 /// Centralized dialog utilities for consistent dialog behavior across the app
 class DialogUtils {
@@ -375,89 +376,18 @@ class DialogUtils {
 /// Extension on BuildContext for easy SnackBar display
 extension SnackBarExtension on BuildContext {
   /// Show a success snackbar
-  void showSuccessSnackBar(String message) {
-    ScaffoldMessenger.of(this).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.check_circle, color: Colors.white, size: 20),
-            const SizedBox(width: 12),
-            Expanded(child: Text(message)),
-          ],
-        ),
-        backgroundColor: AppColors.lightSuccess,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(AppDimensions.inputBorderRadius)),
-        margin: const EdgeInsets.all(AppSpacing.md),
-      ),
-    );
-  }
+  void showSuccessSnackBar(String message) =>
+      UIUtils.showSuccess(this, message);
 
   /// Show an error snackbar
-  void showErrorSnackBar(String message) {
-    ScaffoldMessenger.of(this).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.error_outline, color: Colors.white, size: 20),
-            const SizedBox(width: 12),
-            Expanded(child: Text(message)),
-          ],
-        ),
-        backgroundColor: AppColors.lightDanger,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(AppDimensions.inputBorderRadius)),
-        margin: const EdgeInsets.all(AppSpacing.md),
-      ),
-    );
-  }
+  void showErrorSnackBar(String message) =>
+      UIUtils.showError(this, message);
 
   /// Show an info snackbar
-  void showInfoSnackBar(String message) {
-    final theme = Theme.of(this);
-    ScaffoldMessenger.of(this).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.info_outline, color: Colors.white, size: 20),
-            const SizedBox(width: 12),
-            Expanded(child: Text(message)),
-          ],
-        ),
-        backgroundColor: theme.colorScheme.primary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(AppDimensions.inputBorderRadius)),
-        margin: const EdgeInsets.all(AppSpacing.md),
-      ),
-    );
-  }
+  void showInfoSnackBar(String message) =>
+      UIUtils.showInfo(this, message);
 
   /// Show a warning snackbar
-  void showWarningSnackBar(String message) {
-    ScaffoldMessenger.of(this).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.warning_amber, color: Colors.white, size: 20),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(message, style: const TextStyle(color: Colors.white)),
-            ),
-          ],
-        ),
-        backgroundColor: AppColors.lightWarning,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(AppDimensions.inputBorderRadius)),
-        margin: const EdgeInsets.all(AppSpacing.md),
-      ),
-    );
-  }
+  void showWarningSnackBar(String message) =>
+      UIUtils.showWarning(this, message);
 }

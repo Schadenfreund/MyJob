@@ -38,7 +38,12 @@ class AppCardContainer extends StatelessWidget {
         ),
         boxShadow: cardShadow,
       ),
-      child: padding != null ? Padding(padding: padding!, child: child) : child,
+      // Without its own Material, click effects would be hidden by the colour
+      child: Material(
+        type: MaterialType.transparency,
+        child:
+            padding != null ? Padding(padding: padding!, child: child) : child,
+      ),
     );
   }
 }
@@ -237,7 +242,8 @@ class AppCardInfoRow extends StatelessWidget {
 class AppCardActionButton extends StatelessWidget {
   final String label;
   final IconData? icon;
-  final VoidCallback onPressed;
+  /// The button is disabled when null.
+  final VoidCallback? onPressed;
   final Color? color;
   final bool isFullWidth;
   final bool isFilled;
@@ -429,12 +435,15 @@ class AppChip extends StatelessWidget {
             Icon(icon, size: 12, color: effectiveColor),
             const SizedBox(width: 6),
           ],
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: effectiveColor,
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: effectiveColor,
+              ),
             ),
           ),
           if (onDeleted != null) ...[
@@ -486,4 +495,17 @@ class AppCardStackedSummary extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Row of [AppChip]s summarising a collapsed card.
+class AppChipSummary extends StatelessWidget {
+  const AppChipSummary({super.key, required this.chips});
+
+  final List<AppChip> chips;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Wrap(spacing: 8, runSpacing: 8, children: chips),
+      );
 }

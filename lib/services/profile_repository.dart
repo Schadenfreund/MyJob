@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'log_service.dart';
+import 'safe_file.dart';
 import 'storage_service.dart';
 import '../constants/json_constants.dart';
 import '../models/master_profile.dart';
@@ -46,11 +47,10 @@ class ProfileRepository {
 
   /// Load master profile for a specific language code.
   Future<MasterProfile> load(String langCode) async {
+    final userDataPath = await _storageService.getUserDataPath();
+    final file =
+        File(p.join(userDataPath, 'profiles', langCode, 'base_data.json'));
     try {
-      final userDataPath = await _storageService.getUserDataPath();
-      final file =
-          File(p.join(userDataPath, 'profiles', langCode, 'base_data.json'));
-
       if (!file.existsSync()) {
         return MasterProfile.empty(langCode);
       }
@@ -66,6 +66,9 @@ class ProfileRepository {
       }
       return MasterProfile.fromJson(json);
     } catch (e) {
+      // The caller continues with an empty profile; saving that must not
+      // destroy the original.
+      SafeFile.markUnreadable(file);
       logError('Error loading master profile ($langCode)',
           error: e, tag: 'ProfileRepo');
       return MasterProfile.empty(langCode);
@@ -91,7 +94,10 @@ class ProfileRepository {
           userDataPath,
         );
       }
-      await file.writeAsString(JsonConstants.prettyEncoder.convert(json));
+      await SafeFile.writeString(
+        file,
+        JsonConstants.prettyEncoder.convert(json),
+      );
 
       logInfo('Master profile saved (${profile.language})',
           tag: 'ProfileRepo');

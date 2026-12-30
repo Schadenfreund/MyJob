@@ -18,6 +18,7 @@ import '../../screens/applications/application_editor_dialog.dart';
 import '../../providers/applications_provider.dart';
 import 'note_editor_dialog.dart';
 import '../../localization/app_localizations.dart';
+import '../../widgets/expand_indicator.dart';
 
 /// Notes Screen - Organized by category: Tasks, Leads, Notes
 class NotesScreen extends StatefulWidget {
@@ -659,11 +660,7 @@ class _NotesScreenState extends State<NotesScreen> {
                         ),
                       ),
                       const Spacer(),
-                      Icon(
-                        _timelineExpanded ? Icons.expand_less : Icons.expand_more,
-                        size: 20,
-                        color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.5),
-                      ),
+                      ExpandIndicator(isExpanded: _timelineExpanded),
                     ],
                   ),
                 ),
@@ -1152,11 +1149,7 @@ class _NotesScreenState extends State<NotesScreen> {
                       ),
                     ),
                     const Spacer(),
-                    Icon(
-                      isExpanded ? Icons.expand_less : Icons.expand_more,
-                      size: 24,
-                      color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.6),
-                    ),
+                    ExpandIndicator(isExpanded: isExpanded),
                   ],
                 ),
               ),
@@ -1189,7 +1182,6 @@ class _NotesScreenState extends State<NotesScreen> {
                 proxyDecorator: _proxyDecorator,
                 itemBuilder: (context, index) {
                   final note = allTasks[index];
-                  final isLastActive = index == activeCount - 1;
                   final isFirstCompleted = index == activeCount;
 
                   return Column(
@@ -1586,11 +1578,7 @@ class _NotesScreenState extends State<NotesScreen> {
                       ),
                     ),
                     const Spacer(),
-                    Icon(
-                      isExpanded ? Icons.expand_less : Icons.expand_more,
-                      size: 24,
-                      color: theme.textTheme.bodySmall?.color?.withOpacity(0.6),
-                    ),
+                    ExpandIndicator(isExpanded: isExpanded),
                   ],
                 ),
               ),

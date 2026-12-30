@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../utils/ui_utils.dart';
+import '../localization/app_localizations.dart';
 
 /// A [TextEditingController] that highlights ==PLACEHOLDER== patterns
 /// and optionally highlights filled placeholder values (actual strings).
@@ -398,11 +399,11 @@ class _ProfileLongTextEditorState extends State<ProfileLongTextEditor> {
                   const Spacer(),
                   TextButton(
                     onPressed: _handleReset,
-                    child: const Text('Discard'),
+                    child: Text(context.tr('discard')),
                   ),
                   const SizedBox(width: 12),
                   UIUtils.buildPrimaryButton(
-                    label: 'Save Changes',
+                    label: context.tr('save_changes'),
                     onPressed: _handleSave,
                     icon: Icons.save_outlined,
                   ),

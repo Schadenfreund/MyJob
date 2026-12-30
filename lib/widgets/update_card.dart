@@ -7,6 +7,7 @@ import '../services/update_service.dart';
 import '../theme/app_theme.dart';
 import '../dialogs/changelog_dialog.dart';
 import 'app_card.dart';
+import 'section_card.dart';
 
 /// Card widget for checking and installing app updates
 class UpdateCard extends StatelessWidget {
@@ -14,18 +15,49 @@ class UpdateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<UpdateService>(
-      builder: (context, updateService, _) {
-        return AppCard(
-          title: context.tr('software_updates'),
-          icon: Icons.system_update_outlined,
-          description: context.tr('check_for_new_versions'),
-          children: [
-            _buildContent(context, updateService),
-          ],
-        );
-      },
+    final loc = context.watch<AppLocalizations>();
+    final service = context.watch<UpdateService>();
+
+    return SectionCard(
+      cardId: 'settings_updates',
+      title: loc.tr('software_updates'),
+      description: loc.tr('check_for_new_versions'),
+      icon: Icons.system_update_outlined,
+      collapsedPreview: _buildSummary(context, loc, service),
+      content: SizedBox(
+        width: double.infinity,
+        child: _buildContent(context, service),
+      ),
     );
+  }
+
+  Widget _buildSummary(
+      BuildContext context, AppLocalizations loc, UpdateService service) {
+    final version = service.updateInfo?.version ?? '';
+    final status = switch (service.state) {
+      UpdateState.idle => null,
+      UpdateState.checking => AppChip(
+          icon: Icons.refresh, label: loc.tr('checking_for_updates')),
+      UpdateState.upToDate =>
+        AppChip(icon: Icons.check_circle_outline, label: loc.tr('up_to_date')),
+      UpdateState.error => AppChip(
+          icon: Icons.error_outline,
+          label: service.errorMessage ?? '',
+          color: Theme.of(context).colorScheme.error,
+        ),
+      _ => AppChip(
+          icon: Icons.new_releases_outlined,
+          label: loc.tr('new_version_available', {'version': version}),
+        ),
+    };
+
+    return AppChipSummary(chips: [
+      AppChip(
+        icon: Icons.info_outline,
+        label: loc.tr('version_label', {'version': service.currentVersion}),
+      ),
+      if (status != null) status,
+    ]);
   }
 
   Widget _buildContent(BuildContext context, UpdateService updateService) {

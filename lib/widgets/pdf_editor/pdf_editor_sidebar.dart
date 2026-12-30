@@ -7,6 +7,7 @@ import '../../models/pdf_preset.dart';
 import '../../models/template_customization.dart';
 import '../../providers/pdf_presets_provider.dart';
 import 'pdf_editor_controller.dart';
+import '../../utils/ui_utils.dart';
 
 // =============================================================================
 // CV SECTION AVAILABILITY
@@ -22,6 +23,7 @@ class CvSectionAvailability {
   final bool hasLanguages;
   final bool hasSkills;
   final bool hasInterests;
+  final bool hasProfile;
 
   const CvSectionAvailability({
     this.hasExperience = false,
@@ -29,6 +31,7 @@ class CvSectionAvailability {
     this.hasLanguages = false,
     this.hasSkills = false,
     this.hasInterests = false,
+    this.hasProfile = false,
   });
 
   /// Default: all sections available (for backwards compatibility)
@@ -38,14 +41,11 @@ class CvSectionAvailability {
     hasLanguages: true,
     hasSkills: true,
     hasInterests: true,
+    hasProfile: true,
   );
 
   /// No sections available
   static const CvSectionAvailability none = CvSectionAvailability();
-
-  /// Check if any section with a GUI toggle is available
-  bool get hasAnyToggleableSections =>
-      hasExperience || hasEducation || hasLanguages;
 }
 
 // =============================================================================
@@ -74,7 +74,7 @@ class PdfEditorSidebar extends StatelessWidget {
   final Widget? Function()? customPresetsBuilder;
   final PdfDocumentType documentType;
 
-  /// CV section availability for context-sensitive page break toggles
+  /// Which CV sections have content and appear in the sections list
   /// Only relevant when documentType is CV
   final CvSectionAvailability? cvSectionAvailability;
 
@@ -159,10 +159,12 @@ class PdfEditorSidebar extends StatelessWidget {
               // Preset-specific adjustments
               _buildPresetAdjustmentsSection(context),
 
-              // Page Breaks section (only for CVs, not Two-Column/Compact)
-              if (_shouldShowPageBreakSection()) ...[
+              // Section order and page breaks (only for CVs in single-column
+              // layouts)
+              if (documentType == PdfDocumentType.cv &&
+                  controller.customization.supportsSectionOrder) ...[
                 const SizedBox(height: 28),
-                _buildPageBreakSection(context),
+                _buildSectionsList(context),
               ],
 
               // Photo Options (only show when not hidden AND photo is enabled)
@@ -687,147 +689,156 @@ class PdfEditorSidebar extends StatelessWidget {
   /// - CV documents (not cover letters)
   /// - Multi-page layouts (not Two-Column - single page layout)
   /// - When at least one toggleable section exists
-  bool _shouldShowPageBreakSection() {
-    // Only show for CV documents
-    if (documentType != PdfDocumentType.cv) return false;
-
-    // Don't show for Two-Column preset (single-page layout where page breaks don't apply)
-    final preset = LayoutPreset.fromCustomization(controller.customization);
-    if (preset == LayoutPreset.twoColumn) {
-      return false;
-    }
-
-    // Check if any toggleable sections exist
+  /// Build the SECTIONS list: drag to reorder, toggle to start on a new page
+  Widget _buildSectionsList(BuildContext context) {
     final availability = cvSectionAvailability ?? CvSectionAvailability.all;
-    return availability.hasAnyToggleableSections;
-  }
+    final customization = controller.customization;
+    final visible = {
+      if (availability.hasProfile) 'profile',
+      if (availability.hasSkills) 'skills',
+      if (availability.hasExperience) 'experience',
+      if (availability.hasEducation) 'education',
+      if (availability.hasLanguages) 'languages',
+      if (availability.hasInterests) 'interests',
+    };
+    final sections =
+        customization.effectiveSectionOrder.where(visible.contains).toList();
 
-  /// Build the PAGE BREAKS section with context-sensitive toggles
-  Widget _buildPageBreakSection(BuildContext context) {
-    final availability = cvSectionAvailability ?? CvSectionAvailability.all;
-    final pageBreaks = controller.customization.sectionPageBreaks;
+    void move(int from, int to) => controller
+        .updateCustomization(customization.moveSection(visible, from, to));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Section header
         Row(
           children: [
-            Icon(
-              Icons.insert_page_break_outlined,
-              color: controller.style.accentColor,
-              size: 18,
-            ),
+            Icon(Icons.swap_vert,
+                color: controller.style.accentColor, size: 18),
             const SizedBox(width: 8),
-            Text(
-              context.tr('sidebar_page_breaks').toUpperCase(),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.2,
+            Expanded(
+              child: Text(
+                context.tr('sidebar_section_order').toUpperCase(),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2,
+                ),
               ),
             ),
+            if (customization.sectionOrder != null)
+              IconButton(
+                icon: const Icon(Icons.restart_alt, size: 18),
+                color: Colors.white70,
+                visualDensity: VisualDensity.compact,
+                tooltip: context.tr('sidebar_section_order_reset'),
+                onPressed: () => controller.updateCustomization(
+                    customization.copyWith(resetSectionOrder: true)),
+              ),
           ],
         ),
         const SizedBox(height: 6),
         Text(
-          context.tr('sidebar_page_breaks_desc'),
+          context.tr('sidebar_section_order_desc'),
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.5),
             fontSize: 10,
           ),
         ),
         const SizedBox(height: 12),
-
-        // Experience toggle (if section exists)
-        if (availability.hasExperience)
-          _buildPageBreakToggle(
-            label: context.tr('sidebar_before_experience'),
-            value: pageBreaks.beforeExperience,
-            onToggle: () => _togglePageBreak('experience'),
+        ReorderableListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          itemCount: sections.length,
+          onReorder: (from, to) => move(from, to > from ? to - 1 : to),
+          itemBuilder: (context, index) => _buildSectionOrderItem(
+            context,
+            section: sections[index],
+            index: index,
           ),
-
-        // Education toggle (if section exists)
-        if (availability.hasEducation)
-          _buildPageBreakToggle(
-            label: context.tr('sidebar_before_education'),
-            value: pageBreaks.beforeEducation,
-            onToggle: () => _togglePageBreak('education'),
-          ),
-
-        // Languages toggle (if section exists)
-        if (availability.hasLanguages)
-          _buildPageBreakToggle(
-            label: context.tr('sidebar_before_languages'),
-            value: pageBreaks.beforeLanguages,
-            onToggle: () => _togglePageBreak('languages'),
-          ),
+        ),
       ],
     );
   }
 
-  /// Build a single page break toggle
-  Widget _buildPageBreakToggle({
-    required String label,
-    required bool value,
-    required VoidCallback onToggle,
+  Widget _buildSectionOrderItem(
+    BuildContext context, {
+    required String section,
+    required int index,
   }) {
+    final pageBreaks = controller.customization.sectionPageBreaks;
+    // The first section always follows the header directly
+    final canBreak = index > 0 && section != 'profile';
+    final startsNewPage = canBreak && pageBreaks.isBefore(section);
+    final accent = controller.style.accentColor;
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      key: ValueKey(section),
+      padding: const EdgeInsets.only(bottom: 4),
       child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onToggle,
-          borderRadius: BorderRadius.circular(6),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
+        color: const Color(0xFF383838),
+        borderRadius: BorderRadius.circular(6),
+        child: SizedBox(
+          height: 40,
+          child: Row(
+            children: [
+              Expanded(
+                child: ReorderableDragStartListener(
+                  index: index,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 8),
+                        const Icon(Icons.drag_indicator,
+                            size: 16, color: Colors.white38),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                context.tr('cv_section_$section'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: Colors.white, fontSize: 12),
+                              ),
+                              if (startsNewPage)
+                                Text(
+                                  context.tr('sidebar_new_page'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: accent, fontSize: 9),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                Switch(
-                  value: value,
-                  onChanged: (_) => onToggle(),
-                  activeThumbColor: controller.style.accentColor,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              if (canBreak)
+                IconButton(
+                  icon: const Icon(Icons.insert_page_break_outlined, size: 18),
+                  color: startsNewPage ? accent : Colors.white38,
+                  visualDensity: VisualDensity.compact,
+                  tooltip: context.tr(startsNewPage
+                      ? 'sidebar_new_page_off'
+                      : 'sidebar_new_page_on'),
+                  onPressed: () => controller.updateCustomization(
+                    controller.customization.copyWith(
+                      sectionPageBreaks: pageBreaks.toggled(section),
+                    ),
+                  ),
                 ),
-              ],
-            ),
+            ],
           ),
         ),
       ),
-    );
-  }
-
-  /// Toggle a specific page break setting
-  void _togglePageBreak(String section) {
-    final current = controller.customization.sectionPageBreaks;
-    SectionPageBreaks updated;
-
-    switch (section) {
-      case 'experience':
-        updated = current.copyWith(beforeExperience: !current.beforeExperience);
-        break;
-      case 'education':
-        updated = current.copyWith(beforeEducation: !current.beforeEducation);
-        break;
-      case 'languages':
-        updated = current.copyWith(beforeLanguages: !current.beforeLanguages);
-        break;
-      default:
-        return;
-    }
-
-    controller.updateCustomization(
-      controller.customization.copyWith(sectionPageBreaks: updated),
     );
   }
 
@@ -1472,13 +1483,7 @@ class PdfEditorSidebar extends StatelessWidget {
                 controller.setActivePresetId(newPreset.id);
                 if (!dialogContext.mounted) return;
                 Navigator.pop(dialogContext);
-                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                        dialogContext.tr('sidebar_preset_saved', {'name': name})),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
+                UIUtils.showSuccess(dialogContext, dialogContext.tr('sidebar_preset_saved', {'name': name}));
               }
             },
             child: Text(dialogContext.tr('save')),
@@ -1549,13 +1554,8 @@ class PdfEditorSidebar extends StatelessWidget {
                 dialogContext.read<PdfPresetsProvider>().updatePreset(updatedPreset);
                 controller.setActivePresetId(preset.id);
                 Navigator.pop(dialogContext);
-                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  SnackBar(
-                    content: Text(dialogContext.tr(
-                        'sidebar_preset_updated', {'name': newName})),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
+                UIUtils.showSuccess(dialogContext, dialogContext.tr(
+                        'sidebar_preset_updated', {'name': newName}));
               }
             },
             child: Text(

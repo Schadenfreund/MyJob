@@ -170,6 +170,7 @@ class _MasterProfilePdfDialogState
       hasLanguages: widget.profile.languages.isNotEmpty,
       hasSkills: widget.profile.skills.isNotEmpty,
       hasInterests: widget.profile.interests.isNotEmpty,
+      hasProfile: widget.profile.profileSummary.isNotEmpty,
     );
   }
 

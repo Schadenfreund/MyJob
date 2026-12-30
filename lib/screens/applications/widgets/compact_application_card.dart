@@ -10,6 +10,8 @@ import '../../../localization/app_localizations.dart';
 import '../../../services/log_service.dart';
 import '../../../utils/platform_utils.dart';
 import 'status_history_dialog.dart';
+import '../../../widgets/expand_indicator.dart';
+import '../../../utils/ui_utils.dart';
 
 /// Compact, collapsible application card for MyJob
 class CompactApplicationCard extends StatefulWidget {
@@ -298,13 +300,7 @@ class _CompactApplicationCardState extends State<CompactApplicationCard> {
                           tooltip: context.tr('change_status_tooltip'),
                         ),
                         const SizedBox(width: 4),
-                        Icon(
-                          _isExpanded
-                              ? Icons.expand_less
-                              : Icons.expand_more,
-                          color: theme.colorScheme.primary,
-                          size: 20,
-                        ),
+                        ExpandIndicator(isExpanded: _isExpanded),
                       ],
                     ),
 
@@ -355,14 +351,9 @@ class _CompactApplicationCardState extends State<CompactApplicationCard> {
                                   logError('Failed to open job URL',
                                       error: e, tag: 'AppCard');
                                   if (context.mounted) {
-                                    ScaffoldMessenger.of(context)
-                                        .showSnackBar(SnackBar(
-                                      content: Text(context.tr(
+                                    UIUtils.showError(context, context.tr(
                                           'could_not_open_url',
-                                          {'error': e.toString()})),
-                                      backgroundColor:
-                                          theme.colorScheme.error,
-                                    ));
+                                          {'error': e.toString()}));
                                   }
                                 }
                               },

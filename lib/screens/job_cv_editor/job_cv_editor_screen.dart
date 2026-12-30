@@ -10,6 +10,7 @@ import '../../dialogs/job_application_pdf_dialog.dart';
 import '../../widgets/draggable_dialog_wrapper.dart';
 import '../../localization/app_localizations.dart';
 import '../../services/log_service.dart';
+import '../../utils/ui_utils.dart';
 
 /// Full content editor for job-specific CV
 ///
@@ -34,6 +35,10 @@ class JobCvEditorScreen extends StatefulWidget {
 class _JobCvEditorScreenState extends State<JobCvEditorScreen> {
   late JobCvData _currentCvData;
   dynamic _currentCoverLetter; // JobCoverLetter
+
+  /// The application including edits made here, so that a later edit does not
+  /// undo an earlier one.
+  late JobApplication _application;
   bool _hasUnsavedChanges = false;
   bool _isSaving = false;
   int _currentTabIndex = 0; // Track current tab (0-7, where 7 is Cover Letter)
@@ -42,6 +47,7 @@ class _JobCvEditorScreenState extends State<JobCvEditorScreen> {
   @override
   void initState() {
     super.initState();
+    _application = widget.application;
     _currentCvData = widget.cvData;
     _currentCoverLetter = widget.coverLetter;
 
@@ -51,11 +57,11 @@ class _JobCvEditorScreenState extends State<JobCvEditorScreen> {
 
   /// Reload cover letter from storage
   Future<void> _reloadCoverLetter() async {
-    if (widget.application.folderPath == null) return;
+    if (_application.folderPath == null) return;
 
     try {
       final coverLetter = await _appRepo.loadCoverLetter(
-        widget.application.folderPath!,
+        _application.folderPath!,
       );
 
       if (mounted && coverLetter != null) {
@@ -80,6 +86,7 @@ class _JobCvEditorScreenState extends State<JobCvEditorScreen> {
 
   /// Handle application metadata changes from the Details tab
   void _onApplicationChanged(JobApplication updatedApplication) async {
+    setState(() => _application = updatedApplication);
     try {
       final provider = context.read<ApplicationsProvider>();
       await provider.updateApplication(updatedApplication);
@@ -88,25 +95,20 @@ class _JobCvEditorScreenState extends State<JobCvEditorScreen> {
     } catch (e) {
       logError('Failed to save application metadata', error: e, tag: 'CvEditor');
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${context.tr('failed_update_app_details')}: $e'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        UIUtils.showError(context, '${context.tr('failed_update_app_details')}: $e');
       }
     }
   }
 
   /// Auto-save changes to job folder
   Future<void> _autoSave() async {
-    if (widget.application.folderPath == null) return;
+    if (_application.folderPath == null) return;
 
     setState(() => _isSaving = true);
 
     try {
       await _appRepo.saveCvData(
-        widget.application.folderPath!,
+        _application.folderPath!,
         _currentCvData,
       );
 
@@ -126,13 +128,13 @@ class _JobCvEditorScreenState extends State<JobCvEditorScreen> {
 
   /// Manually save changes
   Future<void> _save() async {
-    if (widget.application.folderPath == null) return;
+    if (_application.folderPath == null) return;
 
     setState(() => _isSaving = true);
 
     try {
       await _appRepo.saveCvData(
-        widget.application.folderPath!,
+        _application.folderPath!,
         _currentCvData,
       );
 
@@ -142,32 +144,13 @@ class _JobCvEditorScreenState extends State<JobCvEditorScreen> {
           _isSaving = false;
         });
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle, color: Colors.white),
-                const SizedBox(width: 12),
-                Text(context.tr('all_changes_saved')),
-              ],
-            ),
-            backgroundColor: Colors.green.shade600,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        UIUtils.showSuccess(context, context.tr('all_changes_saved'));
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isSaving = false);
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${context.tr('failed_save_changes')}: $e'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-            duration: const Duration(seconds: 4),
-          ),
-        );
+        UIUtils.showError(context, '${context.tr('failed_save_changes')}: $e');
       }
     }
   }
@@ -193,7 +176,7 @@ class _JobCvEditorScreenState extends State<JobCvEditorScreen> {
       barrierColor: Colors.black54,
       builder: (context) => DraggableDialogWrapper(
         child: JobApplicationPdfDialog(
-          application: widget.application,
+          application: _application,
           cvData: _currentCvData,
           coverLetter: _currentCoverLetter,
           isCV:
@@ -266,7 +249,7 @@ class _JobCvEditorScreenState extends State<JobCvEditorScreen> {
             children: [
               Text(context.tr('edit_content')),
               Text(
-                '${widget.application.company} • ${widget.application.position}',
+                '${_application.company} • ${_application.position}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface.withOpacity(0.7),
                 ),
@@ -354,7 +337,7 @@ class _JobCvEditorScreenState extends State<JobCvEditorScreen> {
         body: JobCvEditorWidget(
           cvData: _currentCvData,
           onChanged: _onCvDataChanged,
-          applicationContext: widget.application,
+          applicationContext: _application,
           onApplicationChanged: _onApplicationChanged,
           coverLetter: _currentCoverLetter,
           onTabChanged: (index) {

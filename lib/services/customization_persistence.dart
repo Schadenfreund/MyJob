@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import '../models/template_customization.dart';
 import 'storage_service.dart';
 import 'log_service.dart';
+import 'safe_file.dart';
 import '../constants/json_constants.dart';
 
 /// Service for persisting template customization settings in UserData folder
@@ -22,7 +23,8 @@ class CustomizationPersistence {
       final filePath = await _getFilePath();
       final file = File(filePath);
       final json = customization.toJson();
-      await file.writeAsString(
+      await SafeFile.writeString(
+        file,
         JsonConstants.prettyEncoder.convert(json),
       );
     } catch (e) {

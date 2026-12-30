@@ -17,7 +17,80 @@ class FileConfig {
   static final RegExp _multiUnderscores = RegExp(r'_+');
   static final RegExp _leadingTrailingUnderscores = RegExp(r'^_+|_+$');
 
+  /// Tabs, line breaks and other control characters, including the Unicode
+  /// line and paragraph separators.
+  static final RegExp _controlChars =
+      RegExp(r'[\x00-\x1F\x7F-\x9F\u2028\u2029]');
+
+  /// Characters without any visible width that often come along when copying
+  /// from web pages (soft hyphen, zero-width and direction marks, BOM).
+  static final RegExp _invisibleChars = RegExp(
+      r'[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]');
+
   static const int maxFilenameLength = 200;
+
+  /// Length limits for the company and position parts of generated folder and
+  /// file names. Windows programs often cannot open paths longer than 260
+  /// characters, so these leave room for the install location.
+  static const int maxCompanyNameLength = 30;
+  static const int maxFolderPositionLength = 24;
+  static const int maxFilePositionLength = 40;
+
+  /// Whether [input] contains characters the user cannot see and most likely
+  /// copied by accident.
+  static bool hasHiddenCharacters(String input) =>
+      _controlChars.hasMatch(input) || _invisibleChars.hasMatch(input);
+
+  /// Remove hidden characters and collapse whitespace in single-line text.
+  static String cleanText(String input) => input
+      .replaceAll(_controlChars, ' ')
+      .replaceAll(_invisibleChars, '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  /// Shorten [input] to [maxLength] characters, at a word boundary if one is
+  /// reasonably close to the limit.
+  static String shorten(String input, int maxLength) {
+    final runes = input.runes.toList();
+    if (runes.length <= maxLength) return input;
+    var result = String.fromCharCodes(runes.take(maxLength));
+    final boundary = result.lastIndexOf(RegExp(r'[\s_-]'));
+    if (boundary >= maxLength ~/ 2) result = result.substring(0, boundary);
+    return result.replaceAll(RegExp(r'[\s_.-]+$'), '');
+  }
+
+  /// Folder name for a job application. Always a valid Windows name.
+  static String applicationFolderName({
+    required String date,
+    required String company,
+    required String position,
+    required String id,
+  }) {
+    String part(String input, int maxLength) => shorten(
+        cleanText(cleanText(input)
+            .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}_\s-]', unicode: true), '')),
+        maxLength);
+
+    return [
+      date,
+      part(company, maxCompanyNameLength),
+      part(position, maxFolderPositionLength),
+      id.length > 8 ? id.substring(0, 8) : id,
+    ].where((s) => s.isNotEmpty).join('_');
+  }
+
+  /// File name (without extension) for an exported application document.
+  static String applicationDocumentName({
+    required String company,
+    required String position,
+    required String type,
+  }) {
+    String part(String input, int maxLength) => shorten(
+        sanitizeFilename(cleanText(input), useUnderscores: true), maxLength);
+
+    return '${part(company, maxCompanyNameLength)}_'
+        '${part(position, maxFilePositionLength)}_$type';
+  }
 
   /// Sanitize a string for safe use as a filename.
   ///

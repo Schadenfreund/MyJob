@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -7,9 +8,11 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import '../constants/app_constants.dart';
 import '../models/update_info.dart';
+import '../utils/archive_utils.dart';
 import '../utils/version_utils.dart';
 import '../utils/platform_utils.dart';
 import 'log_service.dart';
+import 'safe_file.dart';
 
 /// Service for checking and installing application updates from GitHub releases
 class UpdateService extends ChangeNotifier {
@@ -41,7 +44,8 @@ class UpdateService extends ChangeNotifier {
       final elapsed = DateTime.now().difference(_lastCheckTime!);
       if (elapsed < UpdateConfig.minCheckInterval) {
         logDebug(
-            'Skipping update check - last check was ${elapsed.inMinutes} minutes ago', tag: 'Update');
+            'Skipping update check - last check was ${elapsed.inMinutes} minutes ago',
+            tag: 'Update');
         return;
       }
     }
@@ -54,15 +58,13 @@ class UpdateService extends ChangeNotifier {
     try {
       final client = http.Client();
       try {
-        final response = await client
-            .get(
-              Uri.parse(UpdateConfig.releasesApiUrl),
-              headers: {
-                'Accept': 'application/vnd.github.v3+json',
-                'User-Agent': 'MyJob-App/${AppInfo.version}',
-              },
-            )
-            .timeout(UpdateConfig.checkTimeout);
+        final response = await client.get(
+          Uri.parse(UpdateConfig.releasesApiUrl),
+          headers: {
+            'Accept': 'application/vnd.github.v3+json',
+            'User-Agent': 'MyJob-App/${AppInfo.version}',
+          },
+        ).timeout(UpdateConfig.checkTimeout);
 
         _lastCheckTime = DateTime.now();
 
@@ -78,10 +80,12 @@ class UpdateService extends ChangeNotifier {
             _setState(UpdateState.available);
             logInfo(
                 'Update available: $currentVersion -> ${_updateInfo!.version}'
-                '${_updateInfo!.hasValidDownload ? '' : ' (no direct download)'}', tag: 'Update');
+                '${_updateInfo!.hasValidDownload ? '' : ' (no direct download)'}',
+                tag: 'Update');
           } else {
             _setState(UpdateState.upToDate);
-            logInfo('Already on latest version: $currentVersion', tag: 'Update');
+            logInfo('Already on latest version: $currentVersion',
+                tag: 'Update');
           }
         } else if (response.statusCode == 404) {
           // No published releases found on GitHub
@@ -125,8 +129,7 @@ class UpdateService extends ChangeNotifier {
 
     try {
       final tempDir = Directory.systemTemp;
-      final zipFilename =
-          'MyJob-v${_updateInfo!.version}-windows.zip';
+      final zipFilename = 'MyJob-v${_updateInfo!.version}-windows.zip';
       final zipPath = p.join(tempDir.path, zipFilename);
 
       logInfo('Downloading update to: $zipPath', tag: 'Update');
@@ -145,8 +148,9 @@ class UpdateService extends ChangeNotifier {
           return;
         }
 
-        final contentLength = response.contentLength ?? _updateInfo!.downloadSize;
-        final bytes = <int>[];
+        final contentLength =
+            response.contentLength ?? _updateInfo!.downloadSize;
+        final buffer = BytesBuilder(copy: false);
         int received = 0;
 
         await for (final chunk in response.stream) {
@@ -156,7 +160,7 @@ class UpdateService extends ChangeNotifier {
             return;
           }
 
-          bytes.addAll(chunk);
+          buffer.add(chunk);
           received += chunk.length;
 
           if (contentLength > 0) {
@@ -164,6 +168,8 @@ class UpdateService extends ChangeNotifier {
             notifyListeners();
           }
         }
+
+        final bytes = buffer.takeBytes();
 
         // Write to file
         final zipFile = File(zipPath);
@@ -193,10 +199,12 @@ class UpdateService extends ChangeNotifier {
   }
 
   /// Verify the downloaded ZIP against the published SHA256 checksum.
-  /// Returns true if verification passes or no checksum is available.
+  /// Returns true if verification passes or the release has no checksum. A
+  /// published checksum that cannot be fetched counts as a failure.
   Future<bool> _verifyChecksum(List<int> bytes) async {
     if (_updateInfo?.checksumUrl == null) {
-      logDebug('No checksum URL available — skipping verification', tag: 'Update');
+      logDebug('No checksum URL available — skipping verification',
+          tag: 'Update');
       return true;
     }
 
@@ -205,17 +213,15 @@ class UpdateService extends ChangeNotifier {
     try {
       final client = http.Client();
       try {
-        final response = await client
-            .get(
-              Uri.parse(_updateInfo!.checksumUrl!),
-              headers: {'User-Agent': 'MyJob-App/${AppInfo.version}'},
-            )
-            .timeout(UpdateConfig.checkTimeout);
+        final response = await client.get(
+          Uri.parse(_updateInfo!.checksumUrl!),
+          headers: {'User-Agent': 'MyJob-App/${AppInfo.version}'},
+        ).timeout(UpdateConfig.checkTimeout);
 
         if (response.statusCode != 200) {
-          logWarning('Could not fetch checksum (${response.statusCode}) '
-              '— skipping verification', tag: 'Update');
-          return true;
+          _setError('Could not verify the download: its checksum is '
+              'unavailable (${response.statusCode}). Please try again.');
+          return false;
         }
 
         // .sha256 files typically contain: "<hash>  <filename>" or just "<hash>"
@@ -228,7 +234,8 @@ class UpdateService extends ChangeNotifier {
           return true;
         } else {
           logError(
-              'Checksum mismatch! Expected: $expectedHash, Got: $actualHash', tag: 'Update');
+              'Checksum mismatch! Expected: $expectedHash, Got: $actualHash',
+              tag: 'Update');
           _setError(
               'Download integrity check failed. The file may be corrupted. '
               'Please try again.');
@@ -238,8 +245,8 @@ class UpdateService extends ChangeNotifier {
         client.close();
       }
     } catch (e) {
-      logWarning('Checksum verification error: $e — skipping', tag: 'Update');
-      return true;
+      _setError('Could not verify the download. Please try again. ($e)');
+      return false;
     }
   }
 
@@ -292,16 +299,17 @@ class UpdateService extends ChangeNotifier {
 
       logInfo('Launching updater script: $scriptPath', tag: 'Update');
 
-      // Encode the script as UTF-16LE Base64 for PowerShell's -EncodedCommand.
-      // Unlike -File or -Command, -EncodedCommand is never subject to execution
-      // policy — the most reliable way to run a script on any Windows machine.
-      final scriptContent = await File(scriptPath).readAsString();
-      final utf16leBytes = <int>[];
-      for (final char in scriptContent.codeUnits) {
-        utf16leBytes.add(char & 0xFF);
-        utf16leBytes.add((char >> 8) & 0xFF);
-      }
-      final encodedCommand = base64.encode(utf16leBytes);
+      // -EncodedCommand (UTF-16LE Base64) is not subject to the execution
+      // policy. It only loads the script file, because cmd.exe limits the
+      // length of a command line.
+      final bootstrap = 'Invoke-Expression (Get-Content -Raw -Encoding UTF8 '
+          '-LiteralPath ${_psQuote(scriptPath)})';
+      final encodedCommand = base64.encode([
+        for (final unit in bootstrap.codeUnits) ...[unit & 0xFF, unit >> 8],
+      ]);
+
+      // Edits made just before must reach the disk before the app exits
+      await SafeFile.flush();
 
       // Route through cmd /c start /b to break Job Object inheritance.
       // ProcessStartMode.detached alone uses DETACHED_PROCESS, which does NOT
@@ -311,7 +319,15 @@ class UpdateService extends ChangeNotifier {
       // cmd's "start" spawns an independent process that survives the parent's exit.
       await Process.start(
         'cmd.exe',
-        ['/c', 'start', '/b', 'powershell.exe', '-NonInteractive', '-EncodedCommand', encodedCommand],
+        [
+          '/c',
+          'start',
+          '/b',
+          'powershell.exe',
+          '-NonInteractive',
+          '-EncodedCommand',
+          encodedCommand
+        ],
         mode: ProcessStartMode.detached,
       );
 
@@ -322,80 +338,122 @@ class UpdateService extends ChangeNotifier {
     }
   }
 
-  /// Generate the PowerShell script that performs the actual update.
-  ///
-  /// Uses Get-Process (no console window), robocopy (reliable copy that
-  /// preserves UserData via /XD), and logs every step to a file.
+  /// Write the updater script and return its path.
   Future<String> _generateUpdaterScript(String appDir) async {
-    final scriptPath = p.join(Directory.systemTemp.path, 'myjob_updater.ps1');
-    final logPath = p.join(Directory.systemTemp.path, 'myjob_update.log');
+    final temp = Directory.systemTemp.path;
     final exeName = p.basename(Platform.resolvedExecutable);
-    final processName =
-        exeName.replaceAll(RegExp(r'\.exe$', caseSensitive: false), '');
 
     // Unwrap single-folder ZIP root (e.g. MyJob-v1.2.0-windows/)
-    String updateContentPath = _extractedUpdatePath!;
-    final subdirs = Directory(_extractedUpdatePath!)
-        .listSync()
-        .whereType<Directory>()
-        .toList();
-    if (subdirs.length == 1) updateContentPath = subdirs.first.path;
-
-    // Single-quoted PS strings are literal — Windows backslash paths are safe.
-    final script = '''
-function Log(\$msg) {
-    "[(\$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss')))] \$msg" |
-        Out-File -Append -Encoding utf8 -FilePath '$logPath'
-}
-
-Log "=== MyJob Update Started ==="
-Log "Version: ${_updateInfo?.version}"
-Log "Source:  $updateContentPath"
-Log "Target:  $appDir"
-
-# Wait for app to exit (max 60 s)
-Log "Waiting for $processName to exit..."
-Start-Sleep -Seconds 2
-\$waited = 0
-while (Get-Process -Name '$processName' -ErrorAction SilentlyContinue) {
-    Start-Sleep -Seconds 1
-    \$waited++
-    if (\$waited -ge 60) {
-        Log "WARNING: Timeout after \$waited s, proceeding anyway"
-        break
+    var contentPath = _extractedUpdatePath!;
+    final subdirs =
+        Directory(contentPath).listSync().whereType<Directory>().toList();
+    if (subdirs.length == 1) contentPath = subdirs.first.path;
+    if (!File(p.join(contentPath, exeName)).existsSync()) {
+      throw StateError('The update does not contain $exeName');
     }
-}
-Log "Process exited after \$waited s"
 
-# Copy all files, skip UserData so settings and data are preserved
-Log "Copying files..."
-\$output = & robocopy '$updateContentPath' '$appDir' /E /XD UserData /R:5 /W:2 /NP 2>&1
-\$rc = \$LASTEXITCODE
-\$output | Out-File -Append -Encoding utf8 -FilePath '$logPath'
-Log "Robocopy exit code: \$rc"
-
-# Robocopy exit codes 0-7 are success; 8+ indicate errors
-if (\$rc -ge 8) {
-    Log "ERROR: File copy failed (robocopy code \$rc)"
-    exit 1
-}
-
-# Clean up temp files
-Log "Cleaning up..."
-Remove-Item -Path '$_extractedUpdatePath' -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item -Path '$_downloadedZipPath' -Force -ErrorAction SilentlyContinue
-
-# Restart the app
-Log "Restarting app..."
-Start-Sleep -Seconds 1
-Start-Process -FilePath '$appDir\\$exeName' -WorkingDirectory '$appDir'
-Log "=== Update Complete ==="
-''';
-
-    await File(scriptPath).writeAsString(script);
+    final scriptPath = p.join(temp, 'myjob_updater.ps1');
+    await File(scriptPath).writeAsString(buildUpdaterScript(
+      version: _updateInfo?.version ?? '',
+      contentPath: contentPath,
+      appDir: appDir,
+      exeName: exeName,
+      backupPath: p.join(temp, 'MyJob_Previous'),
+      logPath: p.join(temp, 'myjob_update.log'),
+      cleanUp: [
+        _extractedUpdatePath!,
+        if (_downloadedZipPath != null) _downloadedZipPath!
+      ],
+    ));
     logDebug('Updater script generated at: $scriptPath', tag: 'Update');
     return scriptPath;
   }
+
+  /// The PowerShell script that performs the actual update.
+  ///
+  /// It waits for the app in [appDir] to exit, keeps a copy of the installed
+  /// version in [backupPath], copies the new files and restarts the app. If
+  /// copying fails, the previous version is put back. UserData is never
+  /// touched. Every step is logged to [logPath].
+  @visibleForTesting
+  static String buildUpdaterScript({
+    required String version,
+    required String contentPath,
+    required String appDir,
+    required String exeName,
+    required String backupPath,
+    required String logPath,
+    List<String> cleanUp = const [],
+  }) {
+    // Single-quoted PowerShell strings are literal, only quotes need doubling
+    final processName =
+        exeName.replaceAll(RegExp(r'\.exe$', caseSensitive: false), '');
+
+    return '''
+\$log = ${_psQuote(logPath)}
+\$new = ${_psQuote(contentPath)}
+\$app = ${_psQuote(appDir)}
+\$old = ${_psQuote(backupPath)}
+\$exe = ${_psQuote(p.join(appDir, exeName))}
+
+function Log(\$msg) {
+    "[\$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] \$msg" |
+        Out-File -Append -Encoding utf8 -FilePath \$log
+}
+# Robocopy exit codes 0-7 are success, 8 and above are errors
+function Copy-App(\$from, \$to) {
+    & robocopy \$from \$to /E /XD UserData /R:3 /W:1 /NP /NFL /NDL 2>&1 |
+        Out-File -Append -Encoding utf8 -FilePath \$log
+    return (\$LASTEXITCODE -lt 8)
+}
+function Start-App { Start-Process -FilePath \$exe -WorkingDirectory \$app }
+# Only this installation counts, other copies may keep running
+function Test-Running {
+    [bool](Get-Process -Name ${_psQuote(processName)} -ErrorAction SilentlyContinue |
+        Where-Object { \$_.Path -eq \$exe })
+}
+
+Log ('=== Update to ' + ${_psQuote(version)} + ' started ===')
+\$waited = 0
+while (Test-Running) {
+    if (\$waited -ge 60) {
+        Log 'ERROR: The app is still running, nothing was changed'
+        exit 1
+    }
+    Start-Sleep -Seconds 1
+    \$waited++
+}
+
+if (Test-Path -LiteralPath \$old) {
+    Remove-Item -LiteralPath \$old -Recurse -Force -ErrorAction SilentlyContinue
+}
+if (-not (Copy-App \$app \$old)) {
+    Log 'ERROR: Could not save the installed version, nothing was changed'
+    Start-App
+    exit 1
+}
+
+if (-not (Copy-App \$new \$app)) {
+    Log 'ERROR: Copying failed, putting the previous version back'
+    if (Copy-App \$old \$app) { Log 'Previous version restored' }
+    else { Log "ERROR: Restore incomplete, the previous version is in \$old" }
+    Start-App
+    exit 1
+}
+
+Log 'Files copied, cleaning up'
+foreach (\$path in @(${[backupPath, ...cleanUp].map(_psQuote).join(', ')})) {
+    Remove-Item -LiteralPath \$path -Recurse -Force -ErrorAction SilentlyContinue
+}
+Start-App
+Log '=== Update complete ==='
+''';
+  }
+
+  /// Literal PowerShell string. Doubles quotes, including the typographic ones
+  /// PowerShell also accepts.
+  static String _psQuote(String value) =>
+      "'${value.replaceAllMapped(RegExp("['\u2018\u2019\u201A\u201B]"), (m) => '${m[0]}${m[0]}')}'";
 
   /// Open the GitHub releases page in browser (fallback for manual update)
   Future<void> openReleasesPage() async {
@@ -436,17 +494,10 @@ Log "=== Update Complete ==="
       for (final file in archive) {
         final filename = file.name;
 
-        // Reject path traversal attempts
-        if (filename.contains('..') || filename.startsWith('/') || filename.startsWith('\\')) {
-          debugPrint('[Update Isolate] Skipping suspicious entry: $filename');
-          continue;
-        }
-
-        // Verify resolved path stays within destination
-        final resolvedPath = p.normalize(p.join(destPath, filename));
-        if (!resolvedPath.startsWith(destPath)) {
-          debugPrint('[Update Isolate] Path traversal blocked: $filename');
-          continue;
+        final resolvedPath = safeExtractionPath(destPath, filename);
+        if (resolvedPath == null) {
+          debugPrint('[Update Isolate] Rejected entry: $filename');
+          return false;
         }
 
         if (file.isFile) {

@@ -188,16 +188,25 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
       _contactEmailController.removeListener(_onApplicationFieldChanged);
       _notesController.removeListener(_onApplicationFieldChanged);
 
-      // Update controller values
-      _companyController.text = app?.company ?? '';
-      _positionController.text = app?.position ?? '';
-      _locationController.text = app?.location ?? '';
-      _jobUrlController.text = app?.jobUrl ?? '';
-      _salaryController.text = app?.salary ?? '';
-      _contactFirstNameController.text = app?.contactFirstName ?? '';
-      _contactLastNameController.text = app?.contactLastName ?? '';
-      _contactEmailController.text = app?.contactEmail ?? '';
-      _notesController.text = app?.notes ?? '';
+      // Update only what differs: assigning text moves the cursor. Company and
+      // position keep their last value while the field is being cleared.
+      void sync(TextEditingController controller, String? value) {
+        if (controller.text != (value ?? '')) controller.text = value ?? '';
+      }
+
+      if (_companyController.text.isNotEmpty) {
+        sync(_companyController, app?.company);
+      }
+      if (_positionController.text.isNotEmpty) {
+        sync(_positionController, app?.position);
+      }
+      sync(_locationController, app?.location);
+      sync(_jobUrlController, app?.jobUrl);
+      sync(_salaryController, app?.salary);
+      sync(_contactFirstNameController, app?.contactFirstName);
+      sync(_contactLastNameController, app?.contactLastName);
+      sync(_contactEmailController, app?.contactEmail);
+      sync(_notesController, app?.notes);
 
       // Re-add listeners
       _companyController.addListener(_onApplicationFieldChanged);
@@ -520,7 +529,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
                 onChanged: (newStatus) {
                   if (newStatus != null && application != null) {
                     widget.onApplicationChanged?.call(
-                      application.copyWith(status: newStatus),
+                      application.withStatusChange(newStatus),
                     );
                   }
                 },
@@ -627,7 +636,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
                 controller: _companyController,
                 decoration: InputDecoration(
                   labelText: context.tr('company'),
-                  hintText: 'Company name',
+                  hintText: context.tr('company_hint'),
                   prefixIcon: const Icon(Icons.business),
                 ),
               ),
@@ -637,7 +646,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
                 controller: _positionController,
                 decoration: InputDecoration(
                   labelText: context.tr('position'),
-                  hintText: 'Job title',
+                  hintText: context.tr('position_hint'),
                   prefixIcon: const Icon(Icons.work_outline),
                 ),
               ),
@@ -657,7 +666,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
                 controller: _locationController,
                 decoration: InputDecoration(
                   labelText: context.tr('location'),
-                  hintText: 'City, Country',
+                  hintText: context.tr('location_hint'),
                   prefixIcon: const Icon(Icons.location_on_outlined),
                 ),
               ),
@@ -676,7 +685,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
                 controller: _salaryController,
                 decoration: InputDecoration(
                   labelText: context.tr('salary_range'),
-                  hintText: 'e.g., \$80k - \$100k',
+                  hintText: context.tr('hint_salary'),
                   prefixIcon: const Icon(Icons.attach_money),
                 ),
               ),
@@ -728,7 +737,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
                 controller: _notesController,
                 decoration: InputDecoration(
                   labelText: context.tr('application_notes'),
-                  hintText: 'Add any notes about this application...',
+                  hintText: context.tr('notes_hint'),
                   prefixIcon: const Icon(Icons.note_alt_outlined),
                   alignLabelWithHint: true,
                 ),
@@ -818,7 +827,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
                 initialValue: info?.fullName ?? '',
                 decoration: InputDecoration(
                   labelText: '${context.tr('full_name')} *',
-                  hintText: 'John Doe',
+                  hintText: context.tr('hint_full_name'),
                   prefixIcon: const Icon(Icons.person_outline),
                 ),
                 onChanged: (value) {
@@ -836,7 +845,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
                 initialValue: info?.jobTitle ?? '',
                 decoration: InputDecoration(
                   labelText: context.tr('job_title'),
-                  hintText: 'Senior Software Engineer',
+                  hintText: context.tr('hint_job_title'),
                   prefixIcon: const Icon(Icons.work_outline),
                 ),
                 onChanged: (value) {
@@ -913,7 +922,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
                       initialValue: info?.city ?? '',
                       decoration: InputDecoration(
                         labelText: context.tr('city'),
-                        hintText: 'New York',
+                        hintText: context.tr('hint_city'),
                         prefixIcon: const Icon(Icons.location_city_outlined),
                       ),
                       onChanged: (value) {
@@ -932,7 +941,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
                       initialValue: info?.country ?? '',
                       decoration: InputDecoration(
                         labelText: context.tr('country'),
-                        hintText: 'USA',
+                        hintText: context.tr('hint_country'),
                         prefixIcon: const Icon(Icons.public_outlined),
                       ),
                       onChanged: (value) {
@@ -1452,7 +1461,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
                 controller: _recipientTitleController,
                 decoration: InputDecoration(
                   labelText: context.tr('recipient_title'),
-                  hintText: 'e.g., HR Manager',
+                  hintText: context.tr('hint_recipient_title'),
                   prefixIcon: const Icon(Icons.badge_outlined),
                 ),
               ),
@@ -1503,7 +1512,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
                 focusNode: _greetingFocusNode,
                 decoration: InputDecoration(
                   labelText: context.tr('greeting'),
-                  hintText: 'Dear [Name],',
+                  hintText: context.tr('hint_greeting'),
                   prefixIcon: const Icon(Icons.waving_hand_outlined),
                 ),
               ),
@@ -1568,7 +1577,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
                 controller: _closingController,
                 decoration: InputDecoration(
                   labelText: context.tr('closing'),
-                  hintText: 'e.g., Best regards,',
+                  hintText: context.tr('hint_closing'),
                   prefixIcon: const Icon(Icons.edit_note_outlined),
                 ),
               ),
@@ -1869,30 +1878,12 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
       ));
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle, color: Colors.white, size: 18),
-                const SizedBox(width: 8),
-                Text(context.tr('profile_picture_updated')),
-              ],
-            ),
-            backgroundColor: Colors.green.shade600,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        UIUtils.showSuccess(context, context.tr('profile_picture_updated'));
       }
     } catch (e) {
       logError('Error copying image', error: e, tag: 'ProfilePicture');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${context.tr('failed_set_picture')}: $e'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        UIUtils.showError(context, '${context.tr('failed_set_picture')}: $e');
       }
     }
   }
@@ -1908,20 +1899,7 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
     ));
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle, color: Colors.white, size: 18),
-              const SizedBox(width: 8),
-              Text(context.tr('profile_picture_removed')),
-            ],
-          ),
-          backgroundColor: Colors.orange.shade600,
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      UIUtils.showSuccess(context, context.tr('profile_picture_removed'));
     }
   }
 
@@ -1948,19 +1926,6 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
     }
   }
 
-  void _deleteSkill(int index) async {
-    final confirmed = await DialogUtils.showDeleteConfirmation(
-      context,
-      title: context.tr('delete_skill'),
-      message: context.tr('delete_skill_confirm', {'name': _cvData.skills[index].name}),
-    );
-    if (confirmed == true) {
-      final updated = List<Skill>.from(_cvData.skills);
-      updated.removeAt(index);
-      _updateCvData(_cvData.copyWith(skills: updated));
-    }
-  }
-
   // --- Interest Methods ---
   void _addInterest() async {
     final result = await showDialog<Interest>(
@@ -1982,19 +1947,6 @@ class _JobCvEditorWidgetState extends State<JobCvEditorWidget>
     if (result != null) {
       final updated = List<Interest>.from(_cvData.interests);
       updated[index] = result;
-      _updateCvData(_cvData.copyWith(interests: updated));
-    }
-  }
-
-  void _deleteInterest(int index) async {
-    final confirmed = await DialogUtils.showDeleteConfirmation(
-      context,
-      title: context.tr('delete_interest'),
-      message: context.tr('delete_interest_confirm', {'name': _cvData.interests[index].name}),
-    );
-    if (confirmed == true) {
-      final updated = List<Interest>.from(_cvData.interests);
-      updated.removeAt(index);
       _updateCvData(_cvData.copyWith(interests: updated));
     }
   }

@@ -36,11 +36,14 @@ class ApplicationExportService {
 
   /// Export bilingual statistics markdown files to [outputDir].
   ///
+  /// [lastAppointment] adds a row counting applications sent since that day.
+  ///
   /// Returns an [ExportResult] indicating success/failure, the folder
   /// path written to, and the date string used in filenames.
   Future<ExportResult> exportStatisticsMarkdown({
     required List<JobApplication> applications,
     required String outputDir,
+    DateTime? lastAppointment,
   }) async {
     if (applications.isEmpty) {
       return ExportResult.empty;
@@ -51,10 +54,12 @@ class ApplicationExportService {
       final englishMarkdown =
           ApplicationStatisticsMarkdownService.generateEnglishMarkdown(
         applications: applications,
+        lastAppointment: lastAppointment,
       );
       final germanMarkdown =
           ApplicationStatisticsMarkdownService.generateGermanMarkdown(
         applications: applications,
+        lastAppointment: lastAppointment,
       );
 
       // Create filenames with date

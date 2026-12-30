@@ -7,6 +7,9 @@ import '../../models/job_application.dart';
 
 import '../../constants/app_constants.dart';
 import '../../theme/app_theme.dart';
+import '../../services/log_service.dart';
+import '../../utils/ui_utils.dart';
+import '../../widgets/selectable_option_button.dart';
 import '../../widgets/status_badge.dart';
 import '../../localization/app_localizations.dart';
 
@@ -53,6 +56,7 @@ class _ApplicationEditorDialogState extends State<ApplicationEditorDialog> {
   ApplicationStatus _status = ApplicationStatus.draft;
   DocumentLanguage _baseLanguage = DocumentLanguage.en; // Default to English
   bool _isEditing = false;
+  bool _isSaving = false;
   JobApplication? _existingApplication;
 
   @override
@@ -210,13 +214,18 @@ class _ApplicationEditorDialogState extends State<ApplicationEditorDialog> {
                     // Company
                     TextFormField(
                       controller: _companyController,
+                      onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         labelText: context.tr('company_label'),
                         hintText: context.tr('company_hint'),
                         prefixIcon: Icon(Icons.business, size: 20),
+                        helperText: _nameWarning(_companyController.text,
+                            FileConfig.maxCompanyNameLength),
+                        helperMaxLines: 3,
+                        helperStyle: const TextStyle(color: Colors.orange),
                       ),
                       validator: (value) {
-                        if (value == null || value.isEmpty) {
+                        if (FileConfig.cleanText(value ?? '').isEmpty) {
                           return context.tr('company_required');
                         }
                         return null;
@@ -227,13 +236,18 @@ class _ApplicationEditorDialogState extends State<ApplicationEditorDialog> {
                     // Position
                     TextFormField(
                       controller: _positionController,
+                      onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         labelText: context.tr('position_label'),
                         hintText: context.tr('position_hint'),
                         prefixIcon: Icon(Icons.work, size: 20),
+                        helperText: _nameWarning(_positionController.text,
+                            FileConfig.maxFilePositionLength),
+                        helperMaxLines: 3,
+                        helperStyle: const TextStyle(color: Colors.orange),
                       ),
                       validator: (value) {
-                        if (value == null || value.isEmpty) {
+                        if (FileConfig.cleanText(value ?? '').isEmpty) {
                           return context.tr('position_required');
                         }
                         return null;
@@ -311,10 +325,11 @@ class _ApplicationEditorDialogState extends State<ApplicationEditorDialog> {
                         spacing: 12,
                         runSpacing: 12,
                         children: DocumentLanguage.values.map((lang) {
-                          return _buildLanguageOption(
-                            theme,
-                            lang,
-                            _baseLanguage == lang,
+                          return SelectableOptionButton(
+                            label: lang.label,
+                            code: lang.code,
+                            isSelected: _baseLanguage == lang,
+                            onTap: () => setState(() => _baseLanguage = lang),
                           );
                         }).toList(),
                       ),
@@ -383,7 +398,7 @@ class _ApplicationEditorDialogState extends State<ApplicationEditorDialog> {
 
                     // Save button
                     ElevatedButton(
-                      onPressed: _save,
+                      onPressed: _isSaving ? null : _save,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: theme.colorScheme.primary,
                         foregroundColor: Colors.white,
@@ -405,8 +420,41 @@ class _ApplicationEditorDialogState extends State<ApplicationEditorDialog> {
         ));
   }
 
+  /// Non-blocking hint about text that cannot be used as is in the folder and
+  /// file names generated from it.
+  String? _nameWarning(String text, int maxLength) {
+    final length = FileConfig.cleanText(text).runes.length;
+    final warnings = [
+      if (FileConfig.hasHiddenCharacters(text))
+        context.tr('name_warning_hidden_chars'),
+      if (length > maxLength)
+        context.tr('name_warning_too_long',
+            {'length': '$length', 'max': '$maxLength'}),
+    ];
+    return warnings.isEmpty ? null : warnings.join('\n');
+  }
+
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isSaving || !_formKey.currentState!.validate()) return;
+
+    setState(() => _isSaving = true);
+    try {
+      await _saveApplication();
+    } catch (e, stackTrace) {
+      logError('Failed to save application',
+          error: e, stackTrace: stackTrace, tag: 'Applications');
+      if (mounted) {
+        UIUtils.showError(context,
+            context.tr('failed_save_application', {'error': e.toString()}));
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _saveApplication() async {
+    final company = FileConfig.cleanText(_companyController.text);
+    final position = FileConfig.cleanText(_positionController.text);
 
     final applicationsProvider = context.read<ApplicationsProvider>();
 
@@ -414,8 +462,8 @@ class _ApplicationEditorDialogState extends State<ApplicationEditorDialog> {
       // Apply non-status field changes first, then route status through
       // withStatusChange so the transition is recorded in statusHistory.
       var updated = _existingApplication!.copyWith(
-        company: _companyController.text,
-        position: _positionController.text,
+        company: company,
+        position: position,
         location: _locationController.text.isEmpty
             ? null
             : _locationController.text,
@@ -460,8 +508,8 @@ class _ApplicationEditorDialogState extends State<ApplicationEditorDialog> {
       final profile = userDataProvider.getProfileForLanguage(_baseLanguage);
 
       final newApp = await applicationsProvider.createApplication(
-        company: _companyController.text,
-        position: _positionController.text,
+        company: company,
+        position: position,
         baseLanguage: _baseLanguage,
         masterProfile: profile,
         location:
@@ -536,83 +584,6 @@ class _ApplicationEditorDialogState extends State<ApplicationEditorDialog> {
             child: Text(context.tr('delete')),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildLanguageOption(
-    ThemeData theme,
-    DocumentLanguage language,
-    bool isSelected,
-  ) {
-    final accentColor = theme.colorScheme.primary;
-
-    return InkWell(
-      onTap: () => setState(() => _baseLanguage = language),
-      borderRadius: BorderRadius.circular(12),
-      child: AnimatedContainer(
-        duration: AppDurations.quick,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? accentColor.withValues(alpha: 0.12)
-              : theme.colorScheme.surfaceContainerHighest
-                  .withValues(alpha: 0.4),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected
-                ? accentColor
-                : AppColors.getColor(
-                        context, AppColors.lightBorder, AppColors.darkBorder)
-                    .withValues(alpha: 0.5),
-            width: isSelected ? 2 : 1,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? accentColor.withValues(alpha: 0.2)
-                    : theme.colorScheme.surfaceContainerHighest,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isSelected
-                      ? accentColor.withValues(alpha: 0.6)
-                      : theme.dividerColor.withValues(alpha: 0.3),
-                  width: 1.5,
-                ),
-              ),
-              child: Center(
-                child: Text(
-                  language.code.toUpperCase(),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: isSelected
-                        ? accentColor
-                        : theme.textTheme.bodySmall?.color
-                            ?.withValues(alpha: 0.7),
-                    fontSize: 10,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              language.label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                color: isSelected
-                    ? accentColor
-                    : theme.textTheme.bodyMedium?.color
-                        ?.withValues(alpha: 0.8),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
